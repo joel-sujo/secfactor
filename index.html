@@ -1525,6 +1525,184 @@
       .qr-trigger-btn:active {
         transform: scale(0.97);
       }
+      /* Zero-glitch modal re-render guard + Account Center responsive layout */
+      .no-enter-anim,
+      .no-enter-anim .modal-panel,
+      .no-enter-anim::before {
+        animation: none !important;
+      }
+      @keyframes accountTabEnter {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      .account-tab-enter {
+        animation: accountTabEnter 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      .account-modal-panel {
+        max-width: 780px;
+        height: min(84dvh, 660px);
+        max-height: 92dvh;
+        display: flex;
+        flex-direction: column;
+      }
+      .account-shell {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: row;
+        overflow: hidden;
+      }
+      .account-rail {
+        width: 228px;
+        flex-shrink: 0;
+        display: flex;
+        flex-direction: column;
+        background: #0a1426;
+        border-right: 1px solid var(--border);
+        padding: 16px;
+      }
+      .account-nav-btn {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        border-radius: 12px;
+        padding: 10px 12px;
+        text-align: left;
+        border: 1px solid transparent;
+        color: var(--text-muted);
+        transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+      }
+      .account-nav-btn:hover {
+        background: rgba(30, 41, 59, 0.55);
+        color: #fff;
+      }
+      .account-nav-btn.active {
+        background: #12223d;
+        border-color: rgba(100, 116, 139, 0.4);
+        color: #fff;
+      }
+      .account-nav-btn.danger {
+        color: rgba(252, 165, 165, 0.8);
+      }
+      .account-nav-btn.danger:hover {
+        background: rgba(239, 68, 68, 0.1);
+        color: #fecaca;
+      }
+      .account-nav-btn.danger.active {
+        background: rgba(239, 68, 68, 0.14);
+        border-color: rgba(239, 68, 68, 0.3);
+        color: #fecaca;
+      }
+      .account-main {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .account-desktop-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 16px 24px;
+        border-bottom: 1px solid var(--border);
+        flex-shrink: 0;
+      }
+      .account-mobile-head {
+        display: none;
+      }
+      .account-content-pane {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 22px 24px;
+        scrollbar-gutter: stable;
+        overflow-anchor: auto;
+      }
+      .account-pin-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .account-mobile-footer {
+        display: none;
+      }
+      @media (max-width: 799px) {
+        .account-modal-panel {
+          max-width: 100%;
+          height: auto;
+          max-height: 92dvh;
+        }
+        .account-shell {
+          flex-direction: column;
+        }
+        .account-rail,
+        .account-desktop-head {
+          display: none;
+        }
+        .account-mobile-head {
+          display: block;
+          border-bottom: 1px solid var(--border);
+          flex-shrink: 0;
+        }
+        .account-mobile-tabs {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 0 12px 10px;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+          scrollbar-width: none;
+        }
+        .account-mobile-tabs::-webkit-scrollbar {
+          display: none;
+        }
+        .account-mtab {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          min-height: 40px;
+          padding: 0 12px;
+          border-radius: 9px;
+          border: 1px solid transparent;
+          font-size: 12px;
+          font-weight: 600;
+          color: var(--text-muted);
+          white-space: nowrap;
+          flex-shrink: 0;
+          transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+        }
+        .account-mtab.active {
+          background: rgba(56, 189, 248, 0.14);
+          border-color: rgba(56, 189, 248, 0.35);
+          color: #bae6fd;
+        }
+        .account-mtab.danger {
+          color: rgba(252, 165, 165, 0.8);
+        }
+        .account-mtab.danger.active {
+          background: rgba(239, 68, 68, 0.15);
+          border-color: rgba(239, 68, 68, 0.35);
+          color: #fecaca;
+        }
+        .account-content-pane {
+          padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
+          -webkit-overflow-scrolling: touch;
+          overscroll-behavior: contain;
+        }
+        .account-pin-grid {
+          grid-template-columns: 1fr;
+        }
+        .account-mobile-footer {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          padding-top: 8px;
+        }
+      }
       .section-switch {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -3375,6 +3553,8 @@
           state.drawerOpen = false;
           state.modal = {
             type: 'accountSettings',
+            activeTab: 'account',
+            tabAnimate: true,
             busy: null,
             error: null,
             notice: null,
@@ -3780,11 +3960,12 @@
 
         if (m.type === 'accountSettings') {
           const u = auth.currentUser || state.user;
+          const activeTab = m.activeTab || 'account';
           const hasPin = Boolean(state.secondaryPinHash && state.secondaryPinSalt);
           const hasTotp = Boolean(state.secondaryTotpEnabled && state.secondaryTotpSecret);
           const hasAnyProtection = hasPin || hasTotp;
           const protectionMode = hasPin && hasTotp
-            ? 'Password + 2FA required'
+            ? 'Password + 2FA'
             : hasPin
               ? 'Password only'
               : hasTotp
@@ -3797,303 +3978,377 @@
             { id: 'github.com', key: 'github', label: 'GitHub', icon: ICONS.github },
           ];
           const linkedCount = providers.filter((p) => providerMap.has(p.id)).length;
+          const activeSessionsList = (state.sessions || []).filter((s) => s.status === 'active');
+          const inactiveList = (state.sessions || []).filter((s) => s.status !== 'active');
+          const otherCount = activeSessionsList.filter((s) => s.sessionId !== state.currentSessionId).length;
           const initial = (u.displayName || u.email || 'U').slice(0, 1).toUpperCase();
+          const navItems = [
+            { id: 'account', label: 'Sign-in methods', mobileLabel: 'Sign-in', icon: ICONS.globe || ICONS.key, meta: `${linkedCount}/2 linked`, danger: false },
+            { id: 'security', label: 'Security', mobileLabel: 'Security', icon: ICONS.shield, meta: hasAnyProtection ? protectionMode : 'Optional', danger: false },
+            { id: 'sessions', label: 'Active sessions', mobileLabel: 'Sessions', icon: ICONS.lock, meta: state.loadingSessions ? 'Loading…' : `${activeSessionsList.length} active`, danger: false },
+            { id: 'danger', label: 'Delete account', mobileLabel: 'Delete', icon: ICONS.trash, meta: '', danger: true },
+          ];
+          const activeMeta = navItems.find((n) => n.id === activeTab) || navItems[0];
+          const tabDesc =
+            activeTab === 'account' ? 'Manage your secfactor profile and linked sign-in providers.'
+            : activeTab === 'security' ? 'Configure a secondary password, 30s 6-digit 2FA code, or both together.'
+            : activeTab === 'sessions' ? 'Review devices bound to your account and revoke access anytime.'
+            : 'Permanently erase your account and all synced vault records.';
+          const tabAnimClass = m.tabAnimate ? 'account-tab-enter' : '';
+          const reuseAnimClass = lastRenderedModalRef === m ? 'no-enter-anim' : '';
+          const avatarHtml = (sz, fz) => u.photoURL
+            ? `<img src="${escapeHtml(u.photoURL)}" alt="Avatar" referrerpolicy="no-referrer" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;border:1px solid var(--border-strong);flex-shrink:0" />`
+            : `<div class="avatar-fallback" style="width:${sz}px;height:${sz}px;font-size:${fz}px">${escapeHtml(initial)}</div>`;
+
           return `
-            <div class="modal-backdrop" id="modal-backdrop">
-              <div class="modal-panel" role="dialog" aria-modal="true" style="max-height:92dvh;display:flex;flex-direction:column">
-                <div class="modal-head" style="flex-shrink:0">
-                  <div>
-                    <h2>Account Center</h2>
-                    <p>Manage linked logins, secondary protection, and account deletion.</p>
+            <div class="modal-backdrop ${reuseAnimClass}" id="modal-backdrop">
+              <div class="modal-panel account-modal-panel" role="dialog" aria-modal="true" aria-label="Account Center">
+                <!-- Mobile Header + Sticky Tabs -->
+                <div class="account-mobile-head">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px">
+                    <div style="display:flex;align-items:center;gap:11px;min-width:0">
+                      ${avatarHtml(40, 14)}
+                      <div style="min-width:0">
+                        <div style="font-size:15px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Account Center</div>
+                        <div style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(u.email || u.displayName || 'Signed in')}</div>
+                      </div>
+                    </div>
+                    <button class="icon-btn" id="modal-close" aria-label="Close Account Center" style="min-width:44px;min-height:44px">${ICONS.x}</button>
                   </div>
-                  <button class="icon-btn" id="modal-close" aria-label="Close">${ICONS.x}</button>
+                  <div class="account-mobile-tabs" role="tablist" aria-label="Account Center sections">
+                    ${navItems.map((n) => `
+                      <button type="button" role="tab" aria-selected="${activeTab === n.id ? 'true' : 'false'}" class="account-mtab ${n.danger ? 'danger' : ''} ${activeTab === n.id ? 'active' : ''}" data-account-tab="${n.id}">
+                        <span style="display:inline-flex">${n.icon}</span>
+                        <span>${n.mobileLabel}</span>
+                        ${n.id === 'sessions' && !state.loadingSessions ? `<span class="font-mono" style="font-size:10px;opacity:0.8">${activeSessionsList.length}</span>` : ''}
+                      </button>
+                    `).join('')}
+                  </div>
                 </div>
-                <div class="modal-body" style="overflow-y:auto">
-                  <div style="display:flex;align-items:center;gap:14px;padding-bottom:16px;border-bottom:1px solid var(--border)">
-                    ${u.photoURL
-                      ? `<img src="${escapeHtml(u.photoURL)}" alt="Avatar" referrerpolicy="no-referrer" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:1px solid var(--border-strong);flex-shrink:0" />`
-                      : `<div class="avatar-fallback" style="width:52px;height:52px;font-size:18px">${escapeHtml(initial)}</div>`}
-                    <div style="min-width:0;flex:1">
-                      <div style="font-size:15px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(u.displayName || 'Account User')}</div>
-                      <div style="font-size:12px;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(u.email || 'No public email')}</div>
-                      <div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11px;color:var(--text-dim)">
-                        <span class="font-mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px" title="${escapeHtml(u.uid)}">UID: ${escapeHtml(u.uid)}</span>
-                        <button type="button" id="btn-copy-uid" style="color:var(--sky);display:inline-flex;align-items:center" title="Copy UID">${ICONS.copy}</button>
+
+                <div class="account-shell">
+                  <!-- Desktop Left Rail -->
+                  <aside class="account-rail">
+                    <div style="padding-bottom:14px;margin-bottom:12px;border-bottom:1px solid var(--border)">
+                      <div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-dim);margin-bottom:10px">Account Center</div>
+                      <div style="display:flex;align-items:center;gap:10px">
+                        ${avatarHtml(42, 15)}
+                        <div style="min-width:0;flex:1">
+                          <div style="font-size:13.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(u.displayName || 'Account User')}</div>
+                          <div style="font-size:11px;color:var(--text-muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(u.email || 'No public email')}</div>
+                        </div>
                       </div>
                     </div>
-                  </div>
+                    <nav style="flex:1;display:flex;flex-direction:column;gap:4px" role="tablist" aria-label="Account Center sections">
+                      ${navItems.map((n) => `
+                        <button type="button" role="tab" aria-selected="${activeTab === n.id ? 'true' : 'false'}" class="account-nav-btn ${n.danger ? 'danger' : ''} ${activeTab === n.id ? 'active' : ''}" data-account-tab="${n.id}">
+                          <span style="display:inline-flex;flex-shrink:0">${n.icon}</span>
+                          <span style="min-width:0;flex:1;display:flex;flex-direction:column">
+                            <span style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${n.label}</span>
+                            ${n.meta ? `<span style="font-size:10.5px;color:var(--text-dim);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(n.meta)}</span>` : ''}
+                          </span>
+                        </button>
+                      `).join('')}
+                    </nav>
+                    <div style="padding-top:12px;margin-top:12px;border-top:1px solid var(--border)">
+                      <button type="button" class="btn btn-secondary" id="btn-account-signout" style="width:100%;font-size:12px;padding:8px 12px">${ICONS.logout}<span>Sign out</span></button>
+                    </div>
+                  </aside>
 
-                  ${m.error ? `<div class="alert error" role="alert">${escapeHtml(m.error)}</div>` : ''}
-                  ${m.notice ? `<div class="alert success">${escapeHtml(m.notice)}</div>` : ''}
-
-                  <div>
-                    <div style="font-size:14px;font-weight:600;color:#fff">Sign-in methods</div>
-                    <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Link Google and GitHub to access the same synced 2FA vault with either provider.</div>
-                  </div>
-
-                  <div style="border-top:1px solid var(--border);border-bottom:1px solid var(--border)">
-                    ${providers.map((p, idx) => {
-                      const info = providerMap.get(p.id);
-                      const isLinked = Boolean(info);
-                      const canUnlink = isLinked && linkedCount > 1;
-                      const isBusy = m.busy === p.key || m.busy === p.id;
-                      return `
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;${idx > 0 ? 'border-top:1px solid var(--border)' : ''}">
-                          <div style="display:flex;align-items:center;gap:12px;min-width:0">
-                            <div style="width:40px;height:40px;border-radius:10px;background:var(--bg);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#f1f5f9">${p.icon}</div>
-                            <div style="min-width:0">
-                              <div style="font-size:14px;font-weight:600;color:#fff">${p.label}</div>
-                              <div style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${isLinked ? `Connected${info?.email ? ` · ${escapeHtml(info.email)}` : ''}` : 'Not linked'}</div>
-                            </div>
-                          </div>
-                          ${isLinked
-                            ? `<button type="button" class="btn btn-secondary" style="font-size:12px;padding:7px 12px" data-unlink-provider="${p.id}" data-provider-label="${p.label}" ${!canUnlink || m.busy ? 'disabled' : ''} title="${canUnlink ? `Unlink ${p.label}` : 'Link another provider before unlinking this one'}">${isBusy ? 'Unlinking…' : 'Unlink'}</button>`
-                            : `<button type="button" class="btn btn-primary" style="font-size:12px;padding:7px 12px" data-link-provider="${p.key}" data-provider-label="${p.label}" ${m.busy ? 'disabled' : ''}>${isBusy ? 'Linking…' : `Link ${p.label}`}</button>`}
-                        </div>
-                      `;
-                    }).join('')}
-                  </div>
-
-                  <!-- Secondary Protection (Password, 2FA Code, or Both) -->
-                  <div style="display:flex;flex-direction:column;gap:14px;padding-top:4px">
-                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
-                      <div>
-                        <div style="font-size:14px;font-weight:600;color:#fff">Secondary protection</div>
-                        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;line-height:1.45">Add a secondary password, a 30s 6-digit 2FA code, or use both together after Google or GitHub sign-in.</div>
-                        <div style="font-size:12px;font-weight:500;margin-top:6px;color:${hasAnyProtection ? 'var(--cyan)' : 'var(--text-dim)'}">Active mode: ${escapeHtml(protectionMode)}</div>
+                  <!-- Right Content Pane -->
+                  <div class="account-main">
+                    <div class="account-desktop-head">
+                      <div style="min-width:0">
+                        <h2 style="margin:0;font-size:16px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${activeMeta.label}</h2>
+                        <p style="margin:2px 0 0;font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${tabDesc}</p>
                       </div>
-                      ${hasAnyProtection ? `<button type="button" class="btn btn-secondary" id="btn-lock-vault" style="font-size:12px;padding:7px 11px;flex-shrink:0">${ICONS.lock}<span>Lock now</span></button>` : ''}
+                      <button class="icon-btn" id="modal-close-desktop" aria-label="Close Account Center">${ICONS.x}</button>
                     </div>
 
-                    <!-- Option A: Secondary Password -->
-                    <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px">
-                      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
-                        <div>
-                          <div style="display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;color:#fff"><span style="color:var(--sky);display:inline-flex">${ICONS.key}</span> Secondary password</div>
-                          <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${hasPin ? `Enabled (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).` : `Numeric lock (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).`}</div>
-                        </div>
-                        <span style="font-size:12px;font-weight:500;color:${hasPin ? 'var(--emerald)' : 'var(--text-dim)'}">${hasPin ? 'On' : 'Off'}</span>
-                      </div>
-
-                      ${m.pinError ? `<div class="alert error" role="alert">${escapeHtml(m.pinError)}</div>` : ''}
-                      ${m.pinNotice ? `<div class="alert success">${escapeHtml(m.pinNotice)}</div>` : ''}
-
-                      <form id="form-secondary-pin" style="display:flex;flex-direction:column;gap:10px">
-                        ${hasPin ? `
-                          <div style="display:flex;flex-direction:column;gap:4px">
-                            <label for="sec-pin-current" style="font-size:12px;color:#cbd5e1">Current secondary password</label>
-                            <input class="input font-mono" id="sec-pin-current" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinCurrent || '')}" placeholder="Enter current digits" />
-                          </div>
-                        ` : ''}
-                        <div style="display:flex;flex-direction:column;gap:4px">
-                          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
-                            <label for="sec-pin-new" style="color:#cbd5e1">${hasPin ? 'New password' : 'Password'} (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits)</label>
-                            <span id="sec-pin-count" class="font-mono" style="color:var(--text-dim)">${(m.pinNew || '').length}/${SECONDARY_PIN_MAX}</span>
-                          </div>
-                          <div style="position:relative">
-                            <input class="input font-mono" id="sec-pin-new" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinNew || '')}" placeholder="Digits only (min ${SECONDARY_PIN_MIN}, max ${SECONDARY_PIN_MAX})" style="padding-right:42px" />
-                            <button type="button" id="btn-toggle-pin-show" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--text-muted);display:inline-flex;min-width:34px;min-height:34px;align-items:center;justify-content:center" aria-label="Toggle visibility">${m.pinShow ? ICONS.eyeOff : ICONS.eye}</button>
-                          </div>
-                        </div>
-                        <div style="display:flex;flex-direction:column;gap:4px">
-                          <label for="sec-pin-confirm" style="font-size:12px;color:#cbd5e1">Confirm ${hasPin ? 'new password' : 'password'}</label>
-                          <input class="input font-mono" id="sec-pin-confirm" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinConfirm || '')}" placeholder="Re-enter digits" />
-                        </div>
-                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:2px">
-                          ${hasPin
-                            ? `<button type="button" class="btn btn-secondary" id="btn-remove-pin" style="font-size:12px;padding:7px 11px" ${m.pinBusy ? 'disabled' : ''}>Remove password</button>`
-                            : `<span style="font-size:11px;color:var(--text-dim)">Salted PBKDF2-SHA256 hash.</span>`}
-                          <button type="submit" class="btn btn-primary" style="font-size:12px;padding:7px 13px" ${m.pinBusy ? 'disabled' : ''}>${m.pinBusy ? 'Saving…' : (hasPin ? 'Update password' : 'Set password')}</button>
-                        </div>
-                      </form>
-                    </div>
-
-                    <!-- Option B: Secondary 2FA (30s · 6-digit TOTP) -->
-                    <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px">
-                      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
-                        <div>
-                          <div style="display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;color:#fff"><span style="color:var(--cyan);display:inline-flex">${ICONS.shield}</span> Secondary 2FA code</div>
-                          <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${hasTotp ? 'Active · 30s 6-digit TOTP code required to unlock.' : 'Time-based 30s 6-digit code from any authenticator app.'}</div>
-                        </div>
-                        <span style="font-size:12px;font-weight:500;color:${hasTotp ? 'var(--emerald)' : 'var(--text-dim)'}">${hasTotp ? 'On' : 'Off'}</span>
-                      </div>
-
-                      ${m.totpError ? `<div class="alert error" role="alert">${escapeHtml(m.totpError)}</div>` : ''}
-                      ${m.totpNotice ? `<div class="alert success">${escapeHtml(m.totpNotice)}</div>` : ''}
-
-                      ${!hasTotp && !m.pendingTotpSecret ? `
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:2px">
-                          <span style="font-size:11px;color:var(--text-dim)">RFC 6238 · SHA-1 · 6 digits · 30s</span>
-                          <button type="button" class="btn btn-primary" id="btn-setup-sec-totp" style="font-size:12px;padding:7px 13px;background:var(--cyan)">Set up 2FA code</button>
-                        </div>
-                      ` : ''}
-
-                      ${!hasTotp && m.pendingTotpSecret ? `
-                        <form id="form-enable-sec-totp" style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:12px">
-                          <div style="font-size:12px;color:#cbd5e1;line-height:1.45">1. Scan this QR code (or copy the key) into your authenticator app:</div>
-                          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px">
-                            <button type="button" class="qr-trigger-btn" id="btn-sec-totp-qr-fs-img" ${m.pendingTotpQrUrl ? '' : 'disabled'} aria-label="Open secondary 2FA QR code full screen" title="Open full screen" style="background:#fff;padding:10px;border-radius:12px;flex-shrink:0">
-                              ${m.pendingTotpQrUrl
-                                ? `<img src="${m.pendingTotpQrUrl}" alt="Secondary 2FA QR code" style="width:140px;height:140px;display:block" />`
-                                : `<div style="width:140px;height:140px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#475569">Generating…</div>`}
-                            </button>
-                            <div style="flex:1;min-width:190px;display:flex;flex-direction:column;gap:8px">
-                              <div style="font-size:11px;color:var(--text-muted)">Manual setup key (30s · 6 digits):</div>
-                              <div class="font-mono" style="background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;padding:8px 10px;font-size:12px;color:#a5f3fc;word-break:break-all;line-height:1.5">${escapeHtml(formatSecretGrouped(m.pendingTotpSecret))}</div>
-                              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-                                <button type="button" class="btn btn-secondary" id="btn-copy-sec-totp-secret" style="font-size:12px;padding:7px 12px">${m.totpCopied ? ICONS.check : ICONS.copy}<span>${m.totpCopied ? 'Copied key' : 'Copy key'}</span></button>
-                                ${m.pendingTotpQrUrl ? `<button type="button" class="btn btn-secondary" id="btn-sec-totp-qr-fs" style="font-size:12px;padding:7px 12px;display:inline-flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg><span>Full screen</span></button>` : ''}
+                    <div class="account-content-pane" id="account-content-pane">
+                      ${activeTab === 'account' ? `
+                        <div class="${tabAnimClass}" style="display:flex;flex-direction:column;gap:18px">
+                          <div style="display:flex;align-items:center;gap:14px;padding:14px;background:var(--bg);border:1px solid var(--border);border-radius:12px">
+                            ${avatarHtml(48, 17)}
+                            <div style="min-width:0;flex:1">
+                              <div style="font-size:14.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(u.displayName || 'Account User')}</div>
+                              <div style="font-size:12px;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(u.email || 'No public email')}</div>
+                              <div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11px;color:var(--text-dim)">
+                                <span class="font-mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px" title="${escapeHtml(u.uid)}">UID: ${escapeHtml(u.uid)}</span>
+                                <button type="button" id="btn-copy-uid" style="color:var(--sky);display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:28px;border-radius:6px" title="Copy UID" aria-label="Copy UID">${ICONS.copy}</button>
                               </div>
                             </div>
                           </div>
-                          <div style="display:flex;flex-direction:column;gap:6px">
-                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px">
-                              <label for="sec-totp-verify" style="color:#cbd5e1">2. Enter the 6-digit code to activate</label>
-                              <span id="account-totp-ring-slot">${ringHtml(p30Now.remainingInt, p30Now.fraction, 26, 2.5)}</span>
-                            </div>
-                            <input class="input font-mono" id="sec-totp-verify" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="${escapeHtml(m.totpVerifyCode || '')}" placeholder="000000" style="text-align:center;font-size:18px;font-weight:600;letter-spacing:0.35em;min-height:46px" />
-                          </div>
-                          <div style="display:flex;justify-content:flex-end;gap:8px">
-                            <button type="button" class="btn btn-secondary" id="btn-cancel-sec-totp" style="font-size:12px;padding:7px 12px" ${m.totpBusy ? 'disabled' : ''}>Cancel</button>
-                            <button type="submit" class="btn btn-primary" id="btn-submit-enable-totp" style="font-size:12px;padding:7px 13px;background:var(--cyan)" ${m.totpBusy || (m.totpVerifyCode || '').length !== 6 ? 'disabled' : ''}>${m.totpBusy ? 'Verifying…' : 'Enable 2FA'}</button>
-                          </div>
-                        </form>
-                      ` : ''}
 
-                      ${hasTotp && !m.totpDisableOpen ? `
-                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:2px">
-                          <span style="font-size:11px;color:var(--text-dim)">${hasPin ? 'Used together with your secondary password.' : 'Used alone to unlock your vault.'}</span>
-                          <button type="button" class="btn btn-secondary" id="btn-open-disable-totp" style="font-size:12px;padding:7px 12px">Disable 2FA</button>
+                          ${m.error ? `<div class="alert error session-row-enter" role="alert">${escapeHtml(m.error)}</div>` : ''}
+                          ${m.notice ? `<div class="alert success session-row-enter">${escapeHtml(m.notice)}</div>` : ''}
+
+                          <div style="display:flex;flex-direction:column;gap:10px">
+                            <div>
+                              <div style="font-size:14px;font-weight:600;color:#fff">Linked providers</div>
+                              <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Link Google and GitHub to access the same synced 2FA vault with either sign-in.</div>
+                            </div>
+                            <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden">
+                              ${providers.map((p, idx) => {
+                                const info = providerMap.get(p.id);
+                                const isLinked = Boolean(info);
+                                const canUnlink = isLinked && linkedCount > 1;
+                                const isBusy = m.busy === p.key || m.busy === p.id;
+                                return `
+                                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px;${idx > 0 ? 'border-top:1px solid var(--border)' : ''}">
+                                    <div style="display:flex;align-items:center;gap:12px;min-width:0">
+                                      <div style="width:40px;height:40px;border-radius:10px;background:var(--surface);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#f1f5f9">${p.icon}</div>
+                                      <div style="min-width:0">
+                                        <div style="font-size:14px;font-weight:600;color:#fff">${p.label}</div>
+                                        <div style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${isLinked ? `Connected${info?.email ? ` · ${escapeHtml(info.email)}` : ''}` : 'Not linked'}</div>
+                                      </div>
+                                    </div>
+                                    ${isLinked
+                                      ? `<button type="button" class="btn btn-secondary" style="font-size:12px;padding:8px 12px;flex-shrink:0;display:inline-flex;align-items:center;gap:6px" data-unlink-provider="${p.id}" data-provider-label="${p.label}" ${!canUnlink || m.busy ? 'disabled' : ''} title="${canUnlink ? `Unlink ${p.label}` : 'Link another provider before unlinking this one'}">${isBusy ? '<span class="session-spinner"></span><span>Unlinking…</span>' : 'Unlink'}</button>`
+                                      : `<button type="button" class="btn btn-primary" style="font-size:12px;padding:8px 13px;flex-shrink:0;display:inline-flex;align-items:center;gap:6px" data-link-provider="${p.key}" data-provider-label="${p.label}" ${m.busy ? 'disabled' : ''}>${isBusy ? '<span class="session-spinner"></span><span>Linking…</span>' : `Link ${p.label}`}</button>`}
+                                  </div>
+                                `;
+                              }).join('')}
+                            </div>
+                          </div>
+
+                          <div class="account-mobile-footer">
+                            <button type="button" class="btn btn-secondary" id="btn-account-signout-mobile" style="font-size:12px;padding:10px 14px">${ICONS.logout}<span>Sign out</span></button>
+                            <button type="button" class="btn btn-ghost" id="btn-account-done" style="font-size:13px;padding:10px 16px">Done</button>
+                          </div>
                         </div>
                       ` : ''}
 
-                      ${hasTotp && m.totpDisableOpen ? `
-                        <form id="form-disable-sec-totp" style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:10px">
-                          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px">
-                            <label for="sec-totp-disable" style="color:#cbd5e1">Enter current 6-digit code to disable 2FA</label>
-                            <span id="account-totp-ring-slot">${ringHtml(p30Now.remainingInt, p30Now.fraction, 26, 2.5)}</span>
+                      ${activeTab === 'security' ? `
+                        <div class="${tabAnimClass}" style="display:flex;flex-direction:column;gap:14px">
+                          <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:12px 14px;display:flex;align-items:center;justify-content:space-between;gap:12px">
+                            <div style="min-width:0">
+                              <div style="font-size:10.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-dim)">Protection mode</div>
+                              <div style="font-size:14px;font-weight:600;margin-top:2px;color:${hasAnyProtection ? 'var(--cyan)' : '#cbd5e1'}">${escapeHtml(protectionMode)}</div>
+                            </div>
+                            ${hasAnyProtection ? `<button type="button" class="btn btn-secondary" id="btn-lock-vault" style="font-size:12px;padding:8px 12px;flex-shrink:0">${ICONS.lock}<span>Lock now</span></button>` : ''}
                           </div>
-                          <input class="input font-mono" id="sec-totp-disable" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="${escapeHtml(m.totpDisableCode || '')}" placeholder="000000" style="text-align:center;font-size:18px;font-weight:600;letter-spacing:0.35em;min-height:46px" />
-                          <div style="display:flex;justify-content:flex-end;gap:8px">
-                            <button type="button" class="btn btn-secondary" id="btn-cancel-disable-totp" style="font-size:12px;padding:7px 12px" ${m.totpBusy ? 'disabled' : ''}>Cancel</button>
-                            <button type="submit" class="btn btn-danger" id="btn-submit-disable-totp" style="font-size:12px;padding:7px 12px" ${m.totpBusy || (m.totpDisableCode || '').length !== 6 ? 'disabled' : ''}>${m.totpBusy ? 'Disabling…' : 'Confirm disable'}</button>
-                          </div>
-                        </form>
-                      ` : ''}
-                    </div>
-                  </div>
 
-                  <!-- Active & Bound Login Sessions -->
-                  <div style="display:flex;flex-direction:column;gap:10px;padding-top:4px">
-                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
-                      <div>
-                        <div style="font-size:14px;font-weight:600;color:#fff">Active sessions</div>
-                        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;line-height:1.45">Each sign-in creates a unique session bound to your browser user-agent, timezone, and language. Changing any bound attribute flags and signs out that session.</div>
-                      </div>
-                      ${(() => {
-                        const others = (state.sessions || []).filter((s) => s.status === 'active' && s.sessionId !== state.currentSessionId).length;
-                        return others > 0
-                          ? `<button type="button" class="btn btn-secondary" id="btn-revoke-other-sessions" style="font-size:12px;padding:7px 10px;flex-shrink:0" ${m.sessionBusy ? 'disabled' : ''}>${m.sessionBusy === '__others__' ? 'Revoking…' : `Revoke others (${others})`}</button>`
-                          : '';
-                      })()}
-                    </div>
-                    ${m.sessionError ? `<div class="alert error" role="alert">${escapeHtml(m.sessionError)}</div>` : ''}
-                    <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden">
-                      ${(() => {
-                        const activeList = (state.sessions || []).filter((s) => s.status === 'active');
-                        if (state.loadingSessions) return `<div style="padding:14px;font-size:12px;color:var(--text-muted)">Loading active sessions…</div>`;
-                        if (!activeList.length) return `<div class="session-row-enter" style="padding:14px;font-size:12px;color:var(--text-muted)">No active sessions recorded.</div>`;
-                        return activeList.map((sess, i) => {
-                          const isCur = sess.sessionId === state.currentSessionId;
-                          const lastMs = sess.lastSeenAt?.toMillis ? sess.lastSeenAt.toMillis() : null;
-                          return `
-                            <div class="session-row-shell" data-session-row="${escapeHtml(sess.sessionId)}" data-is-current="${isCur ? '1' : '0'}">
-                              <div class="session-row-inner">
-                                <div class="session-row-content" style="padding:12px 14px;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px;${i > 0 ? 'border-top:1px solid var(--border)' : ''}">
-                                  <div style="min-width:0;flex:1 1 200px;display:flex;flex-direction:column;gap:4px">
-                                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-                                      <span style="font-size:13.5px;font-weight:600;color:#fff">${escapeHtml(sess.deviceLabel)}</span>
-                                      ${isCur ? `<span style="font-size:11px;font-weight:500;color:var(--emerald)">This device</span>` : ''}
-                                      <span data-revoked-label="${escapeHtml(sess.sessionId)}" style="display:none;font-size:11px;font-weight:500;color:#fca5a5">Revoked</span>
-                                    </div>
-                                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:11px;color:var(--text-muted)">
-                                      <span class="font-mono" style="color:#cbd5e1" title="${escapeHtml(sess.sessionId)}">${escapeHtml(formatShortSessionId(sess.sessionId))}</span>
-                                      <span>${escapeHtml(sess.timezone)} · ${escapeHtml(sess.language)}</span>
-                                      <span>${escapeHtml(formatRelativeTime(lastMs))}</span>
-                                    </div>
-                                    <div style="font-size:11px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%" title="${escapeHtml(sess.userAgent)}">${escapeHtml(sess.userAgent)}</div>
+                          <!-- Option A: Secondary Password -->
+                          <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px">
+                            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+                              <div>
+                                <div style="display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;color:#fff"><span style="color:var(--sky);display:inline-flex">${ICONS.key}</span> Secondary password</div>
+                                <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${hasPin ? `Enabled (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).` : `Numeric lock (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).`}</div>
+                              </div>
+                              <span style="font-size:12px;font-weight:500;color:${hasPin ? 'var(--emerald)' : 'var(--text-dim)'}">${hasPin ? 'On' : 'Off'}</span>
+                            </div>
+
+                            ${m.pinError ? `<div class="alert error session-row-enter" role="alert">${escapeHtml(m.pinError)}</div>` : ''}
+                            ${m.pinNotice ? `<div class="alert success session-row-enter">${escapeHtml(m.pinNotice)}</div>` : ''}
+
+                            <form id="form-secondary-pin" style="display:flex;flex-direction:column;gap:10px">
+                              ${hasPin ? `
+                                <div style="display:flex;flex-direction:column;gap:4px">
+                                  <label for="sec-pin-current" style="font-size:12px;color:#cbd5e1">Current secondary password</label>
+                                  <input class="input font-mono" id="sec-pin-current" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinCurrent || '')}" placeholder="Enter current digits" />
+                                </div>
+                              ` : ''}
+                              <div class="account-pin-grid">
+                                <div style="display:flex;flex-direction:column;gap:4px">
+                                  <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
+                                    <label for="sec-pin-new" style="color:#cbd5e1">${hasPin ? 'New password' : 'Password'}</label>
+                                    <span id="sec-pin-count" class="font-mono" style="color:var(--text-dim)">${(m.pinNew || '').length}/${SECONDARY_PIN_MAX}</span>
                                   </div>
-                                  <button type="button" class="btn btn-secondary" data-revoke-session="${escapeHtml(sess.sessionId)}" style="font-size:12px;padding:7px 12px;flex-shrink:0;display:inline-flex;align-items:center;gap:6px;transition:all 200ms ease" ${m.sessionBusy ? 'disabled' : ''}>${m.sessionBusy === sess.sessionId ? `<span class="session-spinner"></span><span>${isCur ? 'Signing out…' : 'Revoking…'}</span>` : (isCur ? 'Sign out' : 'Revoke')}</button>
+                                  <div style="position:relative">
+                                    <input class="input font-mono" id="sec-pin-new" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinNew || '')}" placeholder="${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits" style="padding-right:42px" />
+                                    <button type="button" id="btn-toggle-pin-show" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);color:var(--text-muted);display:inline-flex;min-width:34px;min-height:34px;align-items:center;justify-content:center;border-radius:8px" aria-label="Toggle visibility">${m.pinShow ? ICONS.eyeOff : ICONS.eye}</button>
+                                  </div>
+                                </div>
+                                <div style="display:flex;flex-direction:column;gap:4px">
+                                  <label for="sec-pin-confirm" style="font-size:12px;color:#cbd5e1">Confirm password</label>
+                                  <input class="input font-mono" id="sec-pin-confirm" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinConfirm || '')}" placeholder="Re-enter digits" />
+                                </div>
+                              </div>
+                              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:2px">
+                                ${hasPin
+                                  ? `<button type="button" class="btn btn-secondary" id="btn-remove-pin" style="font-size:12px;padding:8px 12px" ${m.pinBusy ? 'disabled' : ''}>Remove password</button>`
+                                  : `<span style="font-size:11px;color:var(--text-dim)">Salted PBKDF2-SHA256 hash.</span>`}
+                                <button type="submit" class="btn btn-primary" style="font-size:12px;padding:8px 14px;display:inline-flex;align-items:center;gap:6px" ${m.pinBusy ? 'disabled' : ''}>${m.pinBusy ? '<span class="session-spinner"></span><span>Saving…</span>' : (hasPin ? 'Update password' : 'Set password')}</button>
+                              </div>
+                            </form>
+                          </div>
+
+                          <!-- Option B: Secondary 2FA (30s · 6-digit TOTP) -->
+                          <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px">
+                            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+                              <div>
+                                <div style="display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;color:#fff"><span style="color:var(--cyan);display:inline-flex">${ICONS.shield}</span> Secondary 2FA code</div>
+                                <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${hasTotp ? 'Active · 30s 6-digit TOTP code required to unlock.' : 'Time-based 30s 6-digit code from any authenticator app.'}</div>
+                              </div>
+                              <span style="font-size:12px;font-weight:500;color:${hasTotp ? 'var(--emerald)' : 'var(--text-dim)'}">${hasTotp ? 'On' : 'Off'}</span>
+                            </div>
+
+                            ${m.totpError ? `<div class="alert error session-row-enter" role="alert">${escapeHtml(m.totpError)}</div>` : ''}
+                            ${m.totpNotice ? `<div class="alert success session-row-enter">${escapeHtml(m.totpNotice)}</div>` : ''}
+
+                            ${!hasTotp && !m.pendingTotpSecret ? `
+                              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:2px">
+                                <span style="font-size:11px;color:var(--text-dim)">RFC 6238 · SHA-1 · 6 digits · 30s</span>
+                                <button type="button" class="btn btn-primary" id="btn-setup-sec-totp" style="font-size:12px;padding:8px 13px;background:var(--cyan)">Set up 2FA code</button>
+                              </div>
+                            ` : ''}
+
+                            ${!hasTotp && m.pendingTotpSecret ? `
+                              <form id="form-enable-sec-totp" class="session-row-enter" style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:12px">
+                                <div style="font-size:12px;color:#cbd5e1;line-height:1.45">1. Scan this QR code (or copy the key) into your authenticator app:</div>
+                                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px">
+                                  <button type="button" class="qr-trigger-btn" id="btn-sec-totp-qr-fs-img" ${m.pendingTotpQrUrl ? '' : 'disabled'} aria-label="Open secondary 2FA QR code full screen" title="Open full screen" style="background:#fff;padding:10px;border-radius:12px;flex-shrink:0">
+                                    ${m.pendingTotpQrUrl
+                                      ? `<img src="${m.pendingTotpQrUrl}" alt="Secondary 2FA QR code" style="width:140px;height:140px;display:block" />`
+                                      : `<div style="width:140px;height:140px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#475569">Generating…</div>`}
+                                  </button>
+                                  <div style="flex:1;min-width:190px;display:flex;flex-direction:column;gap:8px">
+                                    <div style="font-size:11px;color:var(--text-muted)">Manual setup key (30s · 6 digits):</div>
+                                    <div class="font-mono" style="background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;padding:8px 10px;font-size:12px;color:#a5f3fc;word-break:break-all;line-height:1.5">${escapeHtml(formatSecretGrouped(m.pendingTotpSecret))}</div>
+                                    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                                      <button type="button" class="btn btn-secondary" id="btn-copy-sec-totp-secret" style="font-size:12px;padding:8px 12px">${ICONS.copy}<span>Copy key</span></button>
+                                      ${m.pendingTotpQrUrl ? `<button type="button" class="btn btn-secondary" id="btn-sec-totp-qr-fs" style="font-size:12px;padding:8px 12px;display:inline-flex;align-items:center;gap:6px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg><span>Full screen</span></button>` : ''}
+                                    </div>
+                                  </div>
+                                </div>
+                                <div style="display:flex;flex-direction:column;gap:6px">
+                                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px">
+                                    <label for="sec-totp-verify" style="color:#cbd5e1">2. Enter the 6-digit code to activate</label>
+                                    <span id="account-totp-ring-slot">${ringHtml(p30Now.remainingInt, p30Now.fraction, 26, 2.5)}</span>
+                                  </div>
+                                  <input class="input font-mono" id="sec-totp-verify" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="${escapeHtml(m.totpVerifyCode || '')}" placeholder="000000" style="text-align:center;font-size:18px;font-weight:600;letter-spacing:0.35em;min-height:46px" />
+                                </div>
+                                <div style="display:flex;justify-content:flex-end;gap:8px">
+                                  <button type="button" class="btn btn-secondary" id="btn-cancel-sec-totp" style="font-size:12px;padding:8px 12px" ${m.totpBusy ? 'disabled' : ''}>Cancel</button>
+                                  <button type="submit" class="btn btn-primary" id="btn-submit-enable-totp" style="font-size:12px;padding:8px 13px;background:var(--cyan);display:inline-flex;align-items:center;gap:6px" ${m.totpBusy || (m.totpVerifyCode || '').length !== 6 ? 'disabled' : ''}>${m.totpBusy ? '<span class="session-spinner"></span><span>Verifying…</span>' : 'Enable 2FA'}</button>
+                                </div>
+                              </form>
+                            ` : ''}
+
+                            ${hasTotp && !m.totpDisableOpen ? `
+                              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:2px">
+                                <span style="font-size:11px;color:var(--text-dim)">${hasPin ? 'Used together with your secondary password.' : 'Used alone to unlock your vault.'}</span>
+                                <button type="button" class="btn btn-secondary" id="btn-open-disable-totp" style="font-size:12px;padding:8px 12px">Disable 2FA</button>
+                              </div>
+                            ` : ''}
+
+                            ${hasTotp && m.totpDisableOpen ? `
+                              <form id="form-disable-sec-totp" class="session-row-enter" style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:10px">
+                                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px">
+                                  <label for="sec-totp-disable" style="color:#cbd5e1">Enter current 6-digit code to disable 2FA</label>
+                                  <span id="account-totp-ring-slot">${ringHtml(p30Now.remainingInt, p30Now.fraction, 26, 2.5)}</span>
+                                </div>
+                                <input class="input font-mono" id="sec-totp-disable" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="${escapeHtml(m.totpDisableCode || '')}" placeholder="000000" style="text-align:center;font-size:18px;font-weight:600;letter-spacing:0.35em;min-height:46px" />
+                                <div style="display:flex;justify-content:flex-end;gap:8px">
+                                  <button type="button" class="btn btn-secondary" id="btn-cancel-disable-totp" style="font-size:12px;padding:8px 12px" ${m.totpBusy ? 'disabled' : ''}>Cancel</button>
+                                  <button type="submit" class="btn btn-danger" id="btn-submit-disable-totp" style="font-size:12px;padding:8px 12px;display:inline-flex;align-items:center;gap:6px" ${m.totpBusy || (m.totpDisableCode || '').length !== 6 ? 'disabled' : ''}>${m.totpBusy ? '<span class="session-spinner"></span><span>Disabling…</span>' : 'Confirm disable'}</button>
+                                </div>
+                              </form>
+                            ` : ''}
+                          </div>
+                        </div>
+                      ` : ''}
+
+                      ${activeTab === 'sessions' ? `
+                        <div class="${tabAnimClass}" style="display:flex;flex-direction:column;gap:12px">
+                          <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap">
+                            <div style="font-size:12px;color:var(--text-muted);line-height:1.45;flex:1;min-width:200px">Each sign-in creates a unique session bound to your browser user-agent, timezone, and language. Changing any bound attribute flags and signs out that session.</div>
+                            ${otherCount > 0 ? `<button type="button" class="btn btn-secondary" id="btn-revoke-other-sessions" style="font-size:12px;padding:8px 12px;flex-shrink:0" ${m.sessionBusy ? 'disabled' : ''}>${m.sessionBusy === '__others__' ? 'Revoking…' : `Revoke others (${otherCount})`}</button>` : ''}
+                          </div>
+                          ${m.sessionError ? `<div class="alert error session-row-enter" role="alert">${escapeHtml(m.sessionError)}</div>` : ''}
+                          <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden">
+                            ${state.loadingSessions
+                              ? `<div style="padding:14px;font-size:12px;color:var(--text-muted)">Loading active sessions…</div>`
+                              : !activeSessionsList.length
+                                ? `<div class="session-row-enter" style="padding:14px;font-size:12px;color:var(--text-muted)">No active sessions recorded.</div>`
+                                : activeSessionsList.map((sess, i) => {
+                                    const isCur = sess.sessionId === state.currentSessionId;
+                                    const lastMs = sess.lastSeenAt?.toMillis ? sess.lastSeenAt.toMillis() : null;
+                                    return `
+                                      <div class="session-row-shell" data-session-row="${escapeHtml(sess.sessionId)}" data-is-current="${isCur ? '1' : '0'}">
+                                        <div class="session-row-inner">
+                                          <div class="session-row-content" style="padding:12px 14px;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px;${i > 0 ? 'border-top:1px solid var(--border)' : ''}">
+                                            <div style="min-width:0;flex:1 1 200px;display:flex;flex-direction:column;gap:4px">
+                                              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+                                                <span style="font-size:13.5px;font-weight:600;color:#fff">${escapeHtml(sess.deviceLabel)}</span>
+                                                ${isCur ? `<span style="font-size:11px;font-weight:500;color:var(--emerald)">This device</span>` : ''}
+                                                <span data-revoked-label="${escapeHtml(sess.sessionId)}" style="display:none;font-size:11px;font-weight:500;color:#fca5a5">Revoked</span>
+                                              </div>
+                                              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:11px;color:var(--text-muted)">
+                                                <span class="font-mono" style="color:#cbd5e1" title="${escapeHtml(sess.sessionId)}">${escapeHtml(formatShortSessionId(sess.sessionId))}</span>
+                                                <span>${escapeHtml(sess.timezone)} · ${escapeHtml(sess.language)}</span>
+                                                <span>${escapeHtml(formatRelativeTime(lastMs))}</span>
+                                              </div>
+                                              <div style="font-size:11px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%" title="${escapeHtml(sess.userAgent)}">${escapeHtml(sess.userAgent)}</div>
+                                            </div>
+                                            <button type="button" class="btn btn-secondary" data-revoke-session="${escapeHtml(sess.sessionId)}" style="font-size:12px;padding:8px 12px;flex-shrink:0;display:inline-flex;align-items:center;gap:6px;transition:all 200ms ease" ${m.sessionBusy ? 'disabled' : ''}>${m.sessionBusy === sess.sessionId ? `<span class="session-spinner"></span><span>${isCur ? 'Signing out…' : 'Revoking…'}</span>` : (isCur ? 'Sign out' : 'Revoke')}</button>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    `;
+                                  }).join('')}
+                          </div>
+                          ${inactiveList.length ? `
+                            <div style="display:flex;flex-direction:column;gap:8px">
+                              <button type="button" id="btn-toggle-session-history" aria-expanded="${m.showSessionHistory ? 'true' : 'false'}" style="align-self:flex-start;display:inline-flex;align-items:center;gap:6px;min-height:36px;font-size:12px;font-weight:500;color:var(--text-muted)">
+                                <span class="session-chevron" data-open="${m.showSessionHistory ? 'true' : 'false'}" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+                                <span id="session-history-toggle-text">${m.showSessionHistory ? 'Hide' : 'Show'} revoked &amp; flagged sessions (${inactiveList.length})</span>
+                              </button>
+                              <div class="session-history-shell" id="session-history-shell" data-open="${m.showSessionHistory ? 'true' : 'false'}" aria-hidden="${m.showSessionHistory ? 'false' : 'true'}">
+                                <div style="overflow:hidden;min-height:0">
+                                  <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden">
+                                    ${inactiveList.map((sess, i) => `
+                                      <div class="session-row-shell session-row-enter" data-history-row="${escapeHtml(sess.sessionId)}">
+                                        <div class="session-row-inner">
+                                          <div class="session-row-content" style="padding:10px 14px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;${i > 0 ? 'border-top:1px solid var(--border)' : ''}">
+                                            <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:3px">
+                                              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px">
+                                                <span style="font-weight:600;color:${sess.status === 'flagged' ? '#fcd34d' : 'var(--text-muted)'}">${sess.status === 'flagged' ? 'Flagged' : 'Revoked'}</span>
+                                                <span style="color:#cbd5e1">${escapeHtml(sess.deviceLabel)}</span>
+                                                <span class="font-mono" style="font-size:11px;color:var(--text-dim)">${escapeHtml(formatShortSessionId(sess.sessionId))}</span>
+                                              </div>
+                                              ${sess.flagReason ? `<div style="font-size:11px;color:var(--text-muted)">${escapeHtml(sess.flagReason)}</div>` : ''}
+                                              <div style="font-size:11px;color:var(--text-dim)">${escapeHtml(sess.timezone)} · ${escapeHtml(sess.language)}</div>
+                                            </div>
+                                            <button type="button" class="btn btn-secondary" data-delete-session="${escapeHtml(sess.sessionId)}" tabindex="${m.showSessionHistory ? '0' : '-1'}" style="font-size:11px;padding:6px 10px;flex-shrink:0;display:inline-flex;align-items:center;gap:5px" ${m.sessionBusy ? 'disabled' : ''}>${m.sessionBusy === `del:${sess.sessionId}` ? '<span class="session-spinner"></span><span>Removing…</span>' : 'Clear'}</button>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    `).join('')}
+                                  </div>
                                 </div>
                               </div>
                             </div>
-                          `;
-                        }).join('');
-                      })()}
-                    </div>
-                    ${(() => {
-                      const inactiveList = (state.sessions || []).filter((s) => s.status !== 'active');
-                      if (!inactiveList.length) return '';
-                      return `
-                        <div style="display:flex;flex-direction:column;gap:8px">
-                          <button type="button" id="btn-toggle-session-history" aria-expanded="${m.showSessionHistory ? 'true' : 'false'}" style="align-self:flex-start;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--text-muted)">
-                            <span class="session-chevron" data-open="${m.showSessionHistory ? 'true' : 'false'}" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
-                            <span id="session-history-toggle-text">${m.showSessionHistory ? 'Hide' : 'Show'} revoked &amp; flagged sessions (${inactiveList.length})</span>
-                          </button>
-                          <div class="session-history-shell" id="session-history-shell" data-open="${m.showSessionHistory ? 'true' : 'false'}" aria-hidden="${m.showSessionHistory ? 'false' : 'true'}">
-                            <div style="overflow:hidden;min-height:0">
-                              <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden">
-                                ${inactiveList.map((sess, i) => `
-                                  <div class="session-row-shell session-row-enter" data-history-row="${escapeHtml(sess.sessionId)}">
-                                    <div class="session-row-inner">
-                                      <div class="session-row-content" style="padding:10px 14px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;${i > 0 ? 'border-top:1px solid var(--border)' : ''}">
-                                        <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:3px">
-                                          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px">
-                                            <span style="font-weight:600;color:${sess.status === 'flagged' ? '#fcd34d' : 'var(--text-muted)'}">${sess.status === 'flagged' ? 'Flagged' : 'Revoked'}</span>
-                                            <span style="color:#cbd5e1">${escapeHtml(sess.deviceLabel)}</span>
-                                            <span class="font-mono" style="font-size:11px;color:var(--text-dim)">${escapeHtml(formatShortSessionId(sess.sessionId))}</span>
-                                          </div>
-                                          ${sess.flagReason ? `<div style="font-size:11px;color:var(--text-muted)">${escapeHtml(sess.flagReason)}</div>` : ''}
-                                          <div style="font-size:11px;color:var(--text-dim)">${escapeHtml(sess.timezone)} · ${escapeHtml(sess.language)}</div>
-                                        </div>
-                                        <button type="button" class="btn btn-secondary" data-delete-session="${escapeHtml(sess.sessionId)}" tabindex="${m.showSessionHistory ? '0' : '-1'}" style="font-size:11px;padding:5px 10px;flex-shrink:0;display:inline-flex;align-items:center;gap:5px" ${m.sessionBusy ? 'disabled' : ''}>${m.sessionBusy === `del:${sess.sessionId}` ? '<span class="session-spinner"></span><span>Removing…</span>' : 'Clear'}</button>
-                                      </div>
-                                    </div>
-                                  </div>
-                                `).join('')}
+                          ` : ''}
+                        </div>
+                      ` : ''}
+
+                      ${activeTab === 'danger' ? `
+                        <div class="${tabAnimClass}">
+                          <div style="border:1px solid rgba(239,68,68,0.3);background:rgba(239,68,68,0.05);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:14px">
+                            <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap">
+                              <div style="flex:1;min-width:200px">
+                                <div style="font-size:14.5px;font-weight:600;color:#fca5a5">Immediate account deletion</div>
+                                <div style="font-size:12px;color:var(--text-muted);margin-top:4px;line-height:1.5">This permanently deletes your secfactor account, profile, secondary protection settings, all active and historical sessions, every synced 2FA token, and all stored passwords. This cannot be undone.</div>
                               </div>
+                              ${!m.deleteOpen ? `<button type="button" class="btn btn-danger" id="btn-open-del-account" style="font-size:12px;padding:9px 14px;flex-shrink:0">${ICONS.trash}<span>Delete account</span></button>` : ''}
                             </div>
+                            ${m.deleteOpen ? `
+                              <div class="session-row-enter" style="border-top:1px solid rgba(239,68,68,0.22);padding-top:12px;display:flex;flex-direction:column;gap:10px">
+                                <div style="font-size:12px;color:#fecaca">This cannot be undone. Type <strong class="font-mono">DELETE</strong> below to delete your account immediately.</div>
+                                <input class="input" id="input-del-confirm" type="text" value="${escapeHtml(m.deleteConfirm || '')}" placeholder="Type DELETE to confirm" autocomplete="off" style="border-color:rgba(239,68,68,0.45)" />
+                                ${m.deleteError ? `<div role="alert" class="session-row-enter" style="font-size:12px;color:#fca5a5">${escapeHtml(m.deleteError)}</div>` : ''}
+                                <div style="display:flex;justify-content:flex-end;gap:8px">
+                                  <button type="button" class="btn btn-secondary" id="btn-cancel-del-account" style="font-size:12px;padding:8px 12px" ${m.deleteBusy ? 'disabled' : ''}>Cancel</button>
+                                  <button type="button" class="btn btn-danger" id="btn-confirm-del-account" style="font-size:12px;padding:8px 13px" ${m.deleteBusy || (m.deleteConfirm || '').trim().toUpperCase() !== 'DELETE' ? 'disabled' : ''}>${ICONS.trash}<span>${m.deleteBusy ? 'Deleting…' : 'Delete immediately'}</span></button>
+                                </div>
+                              </div>
+                            ` : ''}
                           </div>
                         </div>
-                      `;
-                    })()}
-                  </div>
-
-                  <!-- Delete Account Danger Zone -->
-                  <div style="border:1px solid rgba(239,68,68,0.28);background:rgba(239,68,68,0.05);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px">
-                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
-                      <div>
-                        <div style="font-size:14px;font-weight:600;color:#fca5a5">Delete account</div>
-                        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;line-height:1.45">Immediately and permanently deletes your secfactor account, profile, secondary protection, sessions, and all synced 2FA tokens and passwords.</div>
-                      </div>
-                      ${!m.deleteOpen ? `<button type="button" class="btn btn-danger" id="btn-open-del-account" style="font-size:12px;padding:7px 12px;flex-shrink:0">${ICONS.trash}<span>Delete</span></button>` : ''}
+                      ` : ''}
                     </div>
-                    ${m.deleteOpen ? `
-                      <div style="border-top:1px solid rgba(239,68,68,0.22);padding-top:10px;display:flex;flex-direction:column;gap:8px">
-                        <div style="font-size:12px;color:#fecaca">This cannot be undone. Type <strong class="font-mono">DELETE</strong> below to delete your account immediately.</div>
-                        <input class="input" id="input-del-confirm" type="text" value="${escapeHtml(m.deleteConfirm || '')}" placeholder="Type DELETE to confirm" autocomplete="off" style="border-color:rgba(239,68,68,0.45)" />
-                        ${m.deleteError ? `<div role="alert" style="font-size:12px;color:#fca5a5">${escapeHtml(m.deleteError)}</div>` : ''}
-                        <div style="display:flex;justify-content:flex-end;gap:8px">
-                          <button type="button" class="btn btn-secondary" id="btn-cancel-del-account" style="font-size:12px;padding:7px 12px" ${m.deleteBusy ? 'disabled' : ''}>Cancel</button>
-                          <button type="button" class="btn btn-danger" id="btn-confirm-del-account" style="font-size:12px;padding:7px 12px" ${m.deleteBusy || (m.deleteConfirm || '').trim().toUpperCase() !== 'DELETE' ? 'disabled' : ''}>${ICONS.trash}<span>${m.deleteBusy ? 'Deleting…' : 'Delete immediately'}</span></button>
-                        </div>
-                      </div>
-                    ` : ''}
-                  </div>
-
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
-                    <button type="button" class="btn btn-secondary" id="btn-account-signout" style="font-size:12px;padding:8px 12px">${ICONS.logout}<span>Sign out</span></button>
-                    <button type="button" class="btn btn-ghost" id="btn-account-done" style="font-size:13px">Done</button>
                   </div>
                 </div>
               </div>
@@ -4623,15 +4878,38 @@
         }
 
         if (m.type === 'accountSettings') {
+          m.tabAnimate = false;
+          document.getElementById('modal-close-desktop')?.addEventListener('click', closeModal);
           document.getElementById('btn-account-done')?.addEventListener('click', closeModal);
           document.getElementById('btn-account-signout')?.addEventListener('click', async () => {
             closeModal();
             await handleSignOut();
           });
-          document.getElementById('btn-copy-uid')?.addEventListener('click', async () => {
+          document.getElementById('btn-account-signout-mobile')?.addEventListener('click', async () => {
+            closeModal();
+            await handleSignOut();
+          });
+          appEl.querySelectorAll('[data-account-tab]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const nextTab = btn.dataset.accountTab;
+              if (!nextTab || nextTab === m.activeTab) return;
+              m.activeTab = nextTab;
+              m.tabAnimate = true;
+              const pane = document.getElementById('account-content-pane');
+              if (pane) pane.scrollTop = 0;
+              render();
+              const nextPane = document.getElementById('account-content-pane');
+              if (nextPane) nextPane.scrollTop = 0;
+            });
+          });
+          document.getElementById('btn-copy-uid')?.addEventListener('click', async (e) => {
+            const btn = e.currentTarget;
             try {
               await navigator.clipboard.writeText(auth.currentUser?.uid || state.user?.uid || '');
+              btn.innerHTML = ICONS.check;
+              btn.style.color = 'var(--emerald)';
               showToast('Copied UID');
+              setTimeout(() => { btn.innerHTML = ICONS.copy; btn.style.color = 'var(--sky)'; }, 1500);
             } catch {
               showToast('Clipboard copy blocked', 'error');
             }
@@ -4708,9 +4986,14 @@
           syncDigits(document.getElementById('sec-pin-new'), 'pinNew', document.getElementById('sec-pin-count'));
           syncDigits(document.getElementById('sec-pin-confirm'), 'pinConfirm', null);
 
-          document.getElementById('btn-toggle-pin-show')?.addEventListener('click', () => {
+          document.getElementById('btn-toggle-pin-show')?.addEventListener('click', (e) => {
             m.pinShow = !m.pinShow;
-            render();
+            const nextType = m.pinShow ? 'text' : 'password';
+            ['sec-pin-current', 'sec-pin-new', 'sec-pin-confirm'].forEach((id) => {
+              const inp = document.getElementById(id);
+              if (inp) inp.type = nextType;
+            });
+            e.currentTarget.innerHTML = m.pinShow ? ICONS.eyeOff : ICONS.eye;
           });
           document.getElementById('btn-lock-vault')?.addEventListener('click', () => {
             closeModal();
@@ -4805,14 +5088,18 @@
           document.getElementById('btn-cancel-sec-totp')?.addEventListener('click', () => {
             m.pendingTotpSecret = ''; m.pendingTotpQrUrl = ''; m.totpVerifyCode = ''; m.totpError = null; render();
           });
-          document.getElementById('btn-copy-sec-totp-secret')?.addEventListener('click', async () => {
+          document.getElementById('btn-copy-sec-totp-secret')?.addEventListener('click', async (e) => {
             if (!m.pendingTotpSecret) return;
+            const btn = e.currentTarget;
             try {
               await navigator.clipboard.writeText(m.pendingTotpSecret);
               if (navigator.vibrate) navigator.vibrate(10);
-              m.totpCopied = true;
-              render();
-              setTimeout(() => { if (state.modal === m) { m.totpCopied = false; render(); } }, 1600);
+              btn.innerHTML = `${ICONS.check}<span>Copied key</span>`;
+              setTimeout(() => {
+                if (state.modal === m && btn.isConnected) {
+                  btn.innerHTML = `${ICONS.copy}<span>Copy key</span>`;
+                }
+              }, 1600);
             } catch { /* ignore */ }
           });
           const verifyInp = document.getElementById('sec-totp-verify');
@@ -6052,8 +6339,23 @@
         });
       }
 
+      let lastRenderedModalRef = null;
+
       function render() {
+        // Capture live scroll positions and focused input before DOM rebuild so updates never jump or lose focus
+        const prevAccountScroll = document.getElementById('account-content-pane')?.scrollTop ?? null;
+        const prevModalBodyScroll = appEl.querySelector('.modal-body')?.scrollTop ?? null;
+        const prevModalRef = lastRenderedModalRef;
+        const prevActive = document.activeElement;
+        const prevActiveId = prevActive && appEl.contains(prevActive) && prevActive.id ? prevActive.id : null;
+        let prevSelStart = null;
+        let prevSelEnd = null;
+        if (prevActiveId && (prevActive.tagName === 'INPUT' || prevActive.tagName === 'TEXTAREA')) {
+          try { prevSelStart = prevActive.selectionStart; prevSelEnd = prevActive.selectionEnd; } catch { /* ignore */ }
+        }
+
         if (state.bootError) {
+          lastRenderedModalRef = null;
           appEl.innerHTML = `
             <div class="boot-screen">
               <div class="brand-icon lg">${brandImgHtml()}</div>
@@ -6065,6 +6367,7 @@
           return;
         }
         if (!state.authReady) {
+          lastRenderedModalRef = null;
           appEl.innerHTML = `
             <div class="boot-screen">
               <div class="brand">
@@ -6079,8 +6382,10 @@
         }
         const needsSecondaryLock = (Boolean(state.secondaryPinHash && state.secondaryPinSalt) || Boolean(state.secondaryTotpEnabled && state.secondaryTotpSecret)) && !state.vaultUnlocked;
         if (!state.user) {
+          lastRenderedModalRef = null;
           renderSignIn();
         } else if (!state.profileReady) {
+          lastRenderedModalRef = null;
           appEl.innerHTML = `
             <div class="boot-screen">
               <div class="brand">
@@ -6092,9 +6397,31 @@
           `;
           attachIconFallbacks(appEl);
         } else if (needsSecondaryLock) {
+          lastRenderedModalRef = null;
           renderSecondaryLock();
         } else {
           renderWorkspace();
+          // Restore modal scroll & input focus cleanly when updating the same open modal
+          if (state.modal && state.modal === prevModalRef) {
+            const nextAccountPane = document.getElementById('account-content-pane');
+            if (nextAccountPane && prevAccountScroll !== null && !state.modal.tabAnimate) {
+              nextAccountPane.scrollTop = prevAccountScroll;
+            }
+            const nextModalBody = appEl.querySelector('.modal-body');
+            if (nextModalBody && prevModalBodyScroll !== null) {
+              nextModalBody.scrollTop = prevModalBodyScroll;
+            }
+            if (prevActiveId) {
+              const restored = document.getElementById(prevActiveId);
+              if (restored && typeof restored.focus === 'function') {
+                restored.focus({ preventScroll: true });
+                if (prevSelStart !== null && typeof restored.setSelectionRange === 'function') {
+                  try { restored.setSelectionRange(prevSelStart, prevSelEnd); } catch { /* ignore */ }
+                }
+              }
+            }
+          }
+          lastRenderedModalRef = state.modal || null;
         }
       }
 

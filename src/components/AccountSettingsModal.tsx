@@ -43,6 +43,8 @@ import { CountdownRing } from './CountdownRing';
 import type { UserSession } from '../types';
 import { formatRelativeSessionTime, formatShortSessionId } from '../lib/sessions';
 
+type AccountTab = 'account' | 'security' | 'sessions' | 'danger';
+
 interface AccountSettingsModalProps {
   open: boolean;
   user: User | null;
@@ -95,6 +97,9 @@ export function AccountSettingsModal({
   onDeleteAccount,
   onSignOut,
 }: AccountSettingsModalProps) {
+  const [activeTab, setActiveTab] = useState<AccountTab>('account');
+  const contentPaneRef = useRef<HTMLDivElement | null>(null);
+
   const [sessionBusyId, setSessionBusyId] = useState<string | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [showSessionHistory, setShowSessionHistory] = useState(false);
@@ -109,33 +114,6 @@ export function AccountSettingsModal({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [copiedUid, setCopiedUid] = useState(false);
-
-  const scheduleSessionTimer = (fn: () => void, ms: number) => {
-    const id = window.setTimeout(() => {
-      sessionTimersRef.current = sessionTimersRef.current.filter((t) => t !== id);
-      fn();
-    }, ms);
-    sessionTimersRef.current.push(id);
-    return id;
-  };
-
-  useEffect(() => {
-    return () => {
-      sessionTimersRef.current.forEach((id) => window.clearTimeout(id));
-      sessionTimersRef.current = [];
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!open) {
-      sessionTimersRef.current.forEach((id) => window.clearTimeout(id));
-      sessionTimersRef.current = [];
-      setHeldActiveSessions({});
-      setHeldHistorySessions({});
-      setSessionBusyId(null);
-      setSessionError(null);
-    }
-  }, [open]);
 
   // Secondary password state
   const [currentPin, setCurrentPin] = useState('');
@@ -165,11 +143,40 @@ export function AccountSettingsModal({
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  const scheduleSessionTimer = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      sessionTimersRef.current = sessionTimersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    sessionTimersRef.current.push(id);
+    return id;
+  };
+
   useEffect(() => {
-    if (!open || (!pendingTotpSecret && !totpDisableOpen)) return;
+    return () => {
+      sessionTimersRef.current.forEach((id) => window.clearTimeout(id));
+      sessionTimersRef.current = [];
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) {
+      sessionTimersRef.current.forEach((id) => window.clearTimeout(id));
+      sessionTimersRef.current = [];
+      setHeldActiveSessions({});
+      setHeldHistorySessions({});
+      setSessionBusyId(null);
+      setSessionError(null);
+      setActiveTab('account');
+      setTotpQrFullscreen(false);
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open || activeTab !== 'security' || (!pendingTotpSecret && !totpDisableOpen)) return;
     const id = window.setInterval(() => setNow(Date.now()), 250);
     return () => window.clearInterval(id);
-  }, [open, pendingTotpSecret, totpDisableOpen]);
+  }, [open, activeTab, pendingTotpSecret, totpDisableOpen]);
 
   useEffect(() => {
     if (!pendingTotpSecret || !user) {
@@ -201,26 +208,6 @@ export function AccountSettingsModal({
     };
   }, [pendingTotpSecret, user]);
 
-  if (!open || !user) return null;
-
-  const hasSecondaryPin = Boolean(secondaryPinHash && secondaryPinSalt);
-  const hasSecondaryTotp = Boolean(secondaryTotpEnabled && secondaryTotpSecret);
-  const hasAnyProtection = hasSecondaryPin || hasSecondaryTotp;
-  const protectionModeLabel =
-    hasSecondaryPin && hasSecondaryTotp
-      ? 'Password + 2FA required'
-      : hasSecondaryPin
-        ? 'Password only'
-        : hasSecondaryTotp
-          ? '2FA code only'
-          : 'Not enabled';
-  const totpProgress = getPeriodProgress(SECONDARY_TOTP_PERIOD, now);
-
-  const linkedProviders = new Map(
-    user.providerData.map((info) => [info.providerId, info])
-  );
-  const linkedCount = PROVIDERS.filter((p) => linkedProviders.has(p.id)).length;
-
   const resetAndClose = () => {
     setDeleteStepOpen(false);
     setDeleteConfirmText('');
@@ -244,16 +231,52 @@ export function AccountSettingsModal({
     onClose();
   };
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !totpQrFullscreen) {
+        e.preventDefault();
+        resetAndClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
+  if (!open || !user) return null;
+
+  const hasSecondaryPin = Boolean(secondaryPinHash && secondaryPinSalt);
+  const hasSecondaryTotp = Boolean(secondaryTotpEnabled && secondaryTotpSecret);
+  const hasAnyProtection = hasSecondaryPin || hasSecondaryTotp;
+  const protectionModeLabel =
+    hasSecondaryPin && hasSecondaryTotp
+      ? 'Password + 2FA'
+      : hasSecondaryPin
+        ? 'Password only'
+        : hasSecondaryTotp
+          ? '2FA code only'
+          : 'Not enabled';
+  const totpProgress = getPeriodProgress(SECONDARY_TOTP_PERIOD, now);
+
+  const linkedProviders = new Map(user.providerData.map((info) => [info.providerId, info]));
+  const linkedCount = PROVIDERS.filter((p) => linkedProviders.has(p.id)).length;
+
   const activeSessions = sessions.filter((s) => s.status === 'active');
   const inactiveSessions = sessions.filter((s) => s.status !== 'active');
   const otherActiveCount = activeSessions.filter((s) => s.sessionId !== currentSessionId).length;
+
+  const switchTab = (tab: AccountTab) => {
+    if (tab === activeTab) return;
+    setActiveTab(tab);
+    if (contentPaneRef.current) {
+      contentPaneRef.current.scrollTop = 0;
+    }
+  };
 
   const isReducedMotion = () =>
     typeof window !== 'undefined' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  // Keep held/animating active rows anchored at their original index even after
-  // Firestore latency compensation immediately moves them to inactiveSessions.
   const displayedActiveSessions: Array<{
     session: UserSession;
     phase: 'idle' | 'revoking' | 'exiting';
@@ -276,8 +299,6 @@ export function AccountSettingsModal({
     return list;
   })();
 
-  // Hide sessions that are still gliding out of Active sessions so they do not
-  // appear duplicated in the history list during the collapse animation.
   const displayedInactiveSessions: Array<{
     session: UserSession;
     phase: 'idle' | 'clearing' | 'exiting';
@@ -327,7 +348,6 @@ export function AccountSettingsModal({
       await onRevokeSession(sessionId);
       const reduced = isReducedMotion();
       if (target && !reduced) {
-        // Brief beat so the rose highlight & "Revoked" confirmation feel deliberate
         setHeldActiveSessions((prev) => ({
           ...prev,
           [sessionId]: { session: target, index: idx, phase: 'exiting' },
@@ -390,7 +410,6 @@ export function AccountSettingsModal({
         return;
       }
 
-      // Cascade-collapse revoked rows smoothly with a light stagger
       const maxStagger = 270;
       const step = others.length > 1 ? Math.min(50, maxStagger / (others.length - 1)) : 0;
       others.forEach(({ session, index }, order) => {
@@ -668,6 +687,7 @@ export function AccountSettingsModal({
       await onEnableSecondaryTotp(pendingTotpSecret);
       setPendingTotpSecret('');
       setPendingTotpQrUrl('');
+      setTotpQrFullscreen(false);
       setTotpVerifyCode('');
       setTotpNotice(
         hasSecondaryPin
@@ -741,10 +761,52 @@ export function AccountSettingsModal({
   };
 
   const initial = (user.displayName || user.email || 'U').slice(0, 1).toUpperCase();
+  const isTotpSetupOpen = !hasSecondaryTotp && Boolean(pendingTotpSecret);
+  const isTotpDisableOpen = hasSecondaryTotp && totpDisableOpen;
+
+  const navItems: Array<{
+    id: AccountTab;
+    label: string;
+    mobileLabel: string;
+    icon: typeof Link2;
+    meta?: string;
+    danger?: boolean;
+  }> = [
+    {
+      id: 'account',
+      label: 'Sign-in methods',
+      mobileLabel: 'Sign-in',
+      icon: Link2,
+      meta: `${linkedCount}/2 linked`,
+    },
+    {
+      id: 'security',
+      label: 'Security',
+      mobileLabel: 'Security',
+      icon: Shield,
+      meta: hasAnyProtection ? protectionModeLabel : 'Optional',
+    },
+    {
+      id: 'sessions',
+      label: 'Active sessions',
+      mobileLabel: 'Sessions',
+      icon: MonitorSmartphone,
+      meta: loadingSessions ? 'Loading…' : `${activeSessions.length} active`,
+    },
+    {
+      id: 'danger',
+      label: 'Delete account',
+      mobileLabel: 'Delete',
+      icon: Trash2,
+      danger: true,
+    },
+  ];
+
+  const activeNavItem = navItems.find((item) => item.id === activeTab) || navItems[0];
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end min-[800px]:items-center justify-center bg-black/70 backdrop-blur-sm min-[800px]:p-4 backdrop-fade-enter"
+      className="fixed inset-0 z-50 flex items-end min-[800px]:items-center justify-center bg-black/72 backdrop-blur-sm min-[800px]:p-5 backdrop-fade-enter"
       role="dialog"
       aria-modal="true"
       aria-labelledby="account-settings-title"
@@ -752,855 +814,1151 @@ export function AccountSettingsModal({
         if (e.target === e.currentTarget) resetAndClose();
       }}
     >
-      <div className="w-full min-[800px]:max-w-lg rounded-t-3xl min-[800px]:rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden mobile-sheet-enter">
-        <div className="flex justify-center pt-2.5 pb-1 min-[800px]:hidden shrink-0" aria-hidden="true">
+      <div className="w-full min-[800px]:max-w-[780px] rounded-t-3xl min-[800px]:rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl max-h-[92dvh] min-[800px]:h-[min(84dvh,660px)] flex flex-col overflow-hidden mobile-sheet-enter">
+        {/* Mobile grab handle */}
+        <div
+          className="flex justify-center pt-2.5 pb-1 min-[800px]:hidden shrink-0"
+          aria-hidden="true"
+        >
           <div className="h-1.5 w-10 rounded-full bg-slate-700/80" />
         </div>
-        <div className="flex items-center justify-between gap-4 px-5 min-[800px]:px-6 py-3.5 min-[800px]:py-4 border-b border-slate-800 shrink-0">
-          <div className="min-w-0">
-            <h2 id="account-settings-title" className="text-lg font-semibold text-white">
-              Account Center
-            </h2>
-            <p className="text-xs text-slate-400 mt-0.5 truncate">
-              Manage linked logins, secondary protection, and account deletion.
-            </p>
+
+        {/* Mobile header + compact profile */}
+        <div className="min-[800px]:hidden shrink-0 border-b border-slate-800/90">
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+            <div className="flex items-center gap-3 min-w-0">
+              {user.photoURL ? (
+                <img
+                  src={user.photoURL}
+                  alt={user.displayName || 'Account avatar'}
+                  referrerPolicy="no-referrer"
+                  className="h-10 w-10 rounded-full object-cover border border-slate-700 shrink-0"
+                />
+              ) : (
+                <div className="h-10 w-10 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-sm font-bold shrink-0">
+                  {initial}
+                </div>
+              )}
+              <div className="min-w-0">
+                <h2 id="account-settings-title" className="text-base font-semibold text-white truncate">
+                  Account Center
+                </h2>
+                <p className="text-xs text-slate-400 truncate">
+                  {user.email || user.displayName || 'Signed in'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={resetAndClose}
+              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 active:scale-95 transition-all shrink-0"
+              aria-label="Close Account Center"
+            >
+              <X className="h-5 w-5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={resetAndClose}
-            className="min-h-[44px] min-w-[44px] min-[800px]:min-h-0 min-[800px]:min-w-0 min-[800px]:h-9 min-[800px]:w-9 inline-flex items-center justify-center rounded-xl min-[800px]:rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 active:scale-95 transition-all shrink-0"
-            aria-label="Close modal"
+
+          {/* Mobile horizontal tab bar */}
+          <div
+            className="flex items-center gap-1 px-3 pb-2 overflow-x-auto no-scrollbar"
+            role="tablist"
+            aria-label="Account Center sections"
           >
-            <X className="h-4 w-4" />
-          </button>
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => switchTab(item.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 min-h-[40px] text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] transition-all ${
+                    isActive
+                      ? item.danger
+                        ? 'bg-red-500/15 text-red-200 border border-red-500/35'
+                        : 'bg-sky-500/15 text-sky-200 border border-sky-500/35'
+                      : item.danger
+                        ? 'text-red-300/75 hover:text-red-200 border border-transparent'
+                        : 'text-slate-400 hover:text-white border border-transparent'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{item.mobileLabel}</span>
+                  {item.id === 'sessions' && !loadingSessions && (
+                    <span className="font-mono text-[10px] opacity-80 tabular-nums">
+                      {activeSessions.length}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        <div className="p-5 min-[800px]:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] min-[800px]:pb-6 space-y-6 overflow-y-auto touch-scroll">
-          {/* Profile header */}
-          <div className="flex items-center gap-4 pb-5 border-b border-slate-800/80">
-            {user.photoURL ? (
-              <img
-                src={user.photoURL}
-                alt={user.displayName || 'Account avatar'}
-                referrerPolicy="no-referrer"
-                className="h-14 w-14 rounded-full object-cover border border-slate-700 shrink-0"
-              />
-            ) : (
-              <div className="h-14 w-14 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-xl font-bold shrink-0">
-                {initial}
+        {/* Body shell: left rail on >= 800px, single scrolled column on < 800px */}
+        <div className="flex-1 min-h-0 flex flex-col min-[800px]:flex-row overflow-hidden">
+          {/* Desktop left navigation rail */}
+          <aside className="hidden min-[800px]:flex w-[228px] shrink-0 flex-col bg-[#0a1426] border-r border-slate-800/80 p-4">
+            <div className="pb-4 mb-3 border-b border-slate-800/80">
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-3">
+                Account Center
               </div>
-            )}
-            <div className="min-w-0 flex-1">
-              <div className="text-base font-semibold text-white truncate">
-                {user.displayName || 'Account User'}
-              </div>
-              <div className="text-xs text-slate-400 truncate mt-0.5">
-                {user.email || 'No public email'}
-              </div>
-              <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-500">
-                <span className="font-mono truncate max-w-[200px]" title={user.uid}>
-                  UID: {user.uid}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyUid()}
-                  className="inline-flex items-center gap-1 text-sky-400 hover:text-sky-300 transition-colors shrink-0"
-                  aria-label="Copy UID"
-                >
-                  {copiedUid ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
-                </button>
+              <div className="flex items-center gap-3">
+                {user.photoURL ? (
+                  <img
+                    src={user.photoURL}
+                    alt={user.displayName || 'Account avatar'}
+                    referrerPolicy="no-referrer"
+                    className="h-11 w-11 rounded-full object-cover border border-slate-700 shrink-0"
+                  />
+                ) : (
+                  <div className="h-11 w-11 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-base font-bold shrink-0">
+                    {initial}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-white truncate">
+                    {user.displayName || 'Account User'}
+                  </div>
+                  <div className="text-[11px] text-slate-400 truncate mt-0.5">
+                    {user.email || 'No public email'}
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
 
-          {error && (
-            <div
-              role="alert"
-              className="rounded-xl bg-red-500/10 border border-red-500/25 px-4 py-3 text-xs text-red-300 leading-relaxed"
-            >
-              {error}
-            </div>
-          )}
-          {notice && (
-            <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-4 py-3 text-xs text-emerald-300 flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 shrink-0" />
-              <span>{notice}</span>
-            </div>
-          )}
-
-          {/* Linked Sign-In Providers */}
-          <div className="space-y-3">
-            <div>
-              <h3 className="text-sm font-semibold text-white">Sign-in methods</h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Link Google and GitHub to access the same synced 2FA vault with either provider.
-              </p>
-            </div>
-
-            <div className="divide-y divide-slate-800/80 border-t border-b border-slate-800/80">
-              {PROVIDERS.map((provider) => {
-                const linkedInfo = linkedProviders.get(provider.id);
-                const isLinked = Boolean(linkedInfo);
-                const isBusy = busyProvider === provider.key || busyProvider === provider.id;
-                const canUnlink = isLinked && linkedCount > 1;
-
+            <nav className="flex-1 space-y-1" role="tablist" aria-label="Account Center sections">
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
                 return (
-                  <div key={provider.id} className="py-3.5 flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-3.5 min-w-0">
-                      <div className="h-10 w-10 rounded-xl bg-[#08101e] border border-slate-800 flex items-center justify-center shrink-0">
-                        {provider.key === 'google' ? (
-                          <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
-                            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-                            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-                            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
-                            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
-                          </svg>
-                        ) : (
-                          <svg className="h-5 w-5 fill-slate-100" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.54-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
-                          </svg>
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-semibold text-white">{provider.label}</div>
-                        <div className="text-xs text-slate-400 truncate">
-                          {isLinked
-                            ? `Connected${linkedInfo?.email ? ` · ${linkedInfo.email}` : ''}`
-                            : 'Not linked'}
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => switchTab(item.id)}
+                    className={`w-full flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-all duration-150 ${
+                      isActive
+                        ? item.danger
+                          ? 'bg-red-500/12 text-red-200 border border-red-500/25'
+                          : 'bg-[#12223d] text-white border border-slate-700/70 shadow-sm'
+                        : item.danger
+                          ? 'text-red-300/75 hover:text-red-200 hover:bg-red-500/8 border border-transparent'
+                          : 'text-slate-400 hover:text-white hover:bg-slate-800/55 border border-transparent'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-semibold truncate">{item.label}</div>
+                      {item.meta && (
+                        <div className="text-[10.5px] text-slate-500 truncate mt-0.5 tabular-nums">
+                          {item.meta}
                         </div>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="pt-3 mt-3 border-t border-slate-800/80">
+              <button
+                type="button"
+                onClick={async () => {
+                  resetAndClose();
+                  await onSignOut();
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-slate-800 px-3 py-2 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800/70 active:scale-[0.98] transition-all"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                Sign out
+              </button>
+            </div>
+          </aside>
+
+          {/* Right content pane */}
+          <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+            {/* Desktop section header bar */}
+            <div className="hidden min-[800px]:flex items-center justify-between gap-4 px-6 py-4 border-b border-slate-800/80 shrink-0">
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold text-white truncate">
+                  {activeNavItem.label}
+                </h2>
+                <p className="text-xs text-slate-400 mt-0.5 truncate">
+                  {activeTab === 'account' &&
+                    'Manage your secfactor profile and linked sign-in providers.'}
+                  {activeTab === 'security' &&
+                    'Configure a secondary password, 30s 6-digit 2FA code, or both together.'}
+                  {activeTab === 'sessions' &&
+                    'Review devices bound to your account and revoke access anytime.'}
+                  {activeTab === 'danger' &&
+                    'Permanently erase your account and all synced vault records.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={resetAndClose}
+                className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 active:scale-95 transition-all shrink-0"
+                aria-label="Close Account Center"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {/* Independently scrollable pane with stable gutter */}
+            <div
+              ref={contentPaneRef}
+              className="flex-1 min-h-0 overflow-y-auto touch-scroll account-scroll-pane p-4 min-[800px]:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] min-[800px]:pb-6"
+            >
+              {/* TAB: Account & Sign-in methods */}
+              {activeTab === 'account' && (
+                <div key="tab-account" className="account-tab-enter space-y-5">
+                  <div className="rounded-xl bg-[#08101e] border border-slate-800 p-4 flex items-center gap-3.5">
+                    {user.photoURL ? (
+                      <img
+                        src={user.photoURL}
+                        alt={user.displayName || 'Account avatar'}
+                        referrerPolicy="no-referrer"
+                        className="h-12 w-12 rounded-full object-cover border border-slate-700 shrink-0"
+                      />
+                    ) : (
+                      <div className="h-12 w-12 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-lg font-bold shrink-0">
+                        {initial}
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <div className="text-sm font-semibold text-white truncate">
+                        {user.displayName || 'Account User'}
+                      </div>
+                      <div className="text-xs text-slate-400 truncate mt-0.5">
+                        {user.email || 'No public email'}
+                      </div>
+                      <div className="mt-1.5 flex items-center gap-2 text-[11px] text-slate-500">
+                        <span className="font-mono truncate max-w-[220px]" title={user.uid}>
+                          UID: {user.uid}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyUid()}
+                          className="inline-flex items-center gap-1 min-h-[28px] min-w-[28px] justify-center rounded-md text-sky-400 hover:text-sky-300 hover:bg-slate-800/70 transition-colors shrink-0"
+                          aria-label="Copy UID"
+                        >
+                          {copiedUid ? (
+                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          ) : (
+                            <Copy className="h-3.5 w-3.5" />
+                          )}
+                        </button>
                       </div>
                     </div>
+                  </div>
 
-                    {isLinked ? (
+                  {error && (
+                    <div
+                      role="alert"
+                      className="session-row-enter rounded-xl bg-red-500/10 border border-red-500/25 px-4 py-3 text-xs text-red-300 leading-relaxed"
+                    >
+                      {error}
+                    </div>
+                  )}
+                  {notice && (
+                    <div className="session-row-enter rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-4 py-3 text-xs text-emerald-300 flex items-center gap-2">
+                      <ShieldCheck className="h-4 w-4 shrink-0" />
+                      <span>{notice}</span>
+                    </div>
+                  )}
+
+                  <div className="space-y-2.5">
+                    <div>
+                      <h3 className="text-sm font-semibold text-white">Linked providers</h3>
+                      <p className="text-xs text-slate-400 mt-0.5">
+                        Link Google and GitHub to access the same synced 2FA vault with either sign-in.
+                      </p>
+                    </div>
+
+                    <div className="rounded-xl bg-[#08101e] border border-slate-800 divide-y divide-slate-800/80 overflow-hidden">
+                      {PROVIDERS.map((provider) => {
+                        const linkedInfo = linkedProviders.get(provider.id);
+                        const isLinked = Boolean(linkedInfo);
+                        const isBusy = busyProvider === provider.key || busyProvider === provider.id;
+                        const canUnlink = isLinked && linkedCount > 1;
+
+                        return (
+                          <div
+                            key={provider.id}
+                            className="p-3.5 flex items-center justify-between gap-3"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="h-10 w-10 rounded-xl bg-[#0e192d] border border-slate-800 flex items-center justify-center shrink-0">
+                                {provider.key === 'google' ? (
+                                  <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                                    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                                    <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+                                    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+                                  </svg>
+                                ) : (
+                                  <svg className="h-5 w-5 fill-slate-100" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.54-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+                                  </svg>
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-sm font-semibold text-white">{provider.label}</div>
+                                <div className="text-xs text-slate-400 truncate">
+                                  {isLinked
+                                    ? `Connected${linkedInfo?.email ? ` · ${linkedInfo.email}` : ''}`
+                                    : 'Not linked'}
+                                </div>
+                              </div>
+                            </div>
+
+                            {isLinked ? (
+                              <button
+                                type="button"
+                                disabled={!canUnlink || busyProvider !== null}
+                                onClick={() => void handleUnlink(provider.id, provider.label)}
+                                title={
+                                  canUnlink
+                                    ? `Unlink ${provider.label}`
+                                    : 'Link another provider before unlinking this one'
+                                }
+                                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 px-3 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
+                              >
+                                {isBusy ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Unlink className="h-3.5 w-3.5" />
+                                )}
+                                {isBusy ? 'Unlinking…' : 'Unlink'}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyProvider !== null}
+                                onClick={() => void handleLink(provider.key, provider.label)}
+                                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-3.5 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
+                              >
+                                {isBusy ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Link2 className="h-3.5 w-3.5" />
+                                )}
+                                {isBusy ? 'Linking…' : `Link ${provider.label}`}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Mobile sign-out convenience */}
+                  <div className="min-[800px]:hidden pt-2 flex items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        resetAndClose();
+                        await onSignOut();
+                      }}
+                      className="inline-flex items-center gap-2 rounded-xl border border-slate-800 px-4 min-h-[44px] text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800/70 active:scale-[0.97] transition-all"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      Sign out
+                    </button>
+                    <button
+                      type="button"
+                      onClick={resetAndClose}
+                      className="rounded-xl bg-slate-800 px-5 min-h-[44px] text-xs font-semibold text-white hover:bg-slate-700 active:scale-[0.97] transition-all"
+                    >
+                      Done
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB: Security (Secondary Password + 2FA) */}
+              {activeTab === 'security' && (
+                <div key="tab-security" className="account-tab-enter space-y-4">
+                  <div className="rounded-xl bg-[#08101e] border border-slate-800 px-4 py-3 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold">
+                        Protection mode
+                      </div>
+                      <div
+                        className={`text-sm font-semibold mt-0.5 ${
+                          hasAnyProtection ? 'text-cyan-300' : 'text-slate-300'
+                        }`}
+                      >
+                        {protectionModeLabel}
+                      </div>
+                    </div>
+                    {hasAnyProtection && (
                       <button
                         type="button"
-                        disabled={!canUnlink || busyProvider !== null}
-                        onClick={() => void handleUnlink(provider.id, provider.label)}
-                        title={
-                          canUnlink
-                            ? `Unlink ${provider.label}`
-                            : 'Link another provider before unlinking this one'
-                        }
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+                        onClick={() => {
+                          resetAndClose();
+                          onLockVault();
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all"
                       >
-                        <Unlink className="h-3.5 w-3.5" />
-                        {isBusy ? 'Unlinking…' : 'Unlink'}
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={busyProvider !== null}
-                        onClick={() => void handleLink(provider.key, provider.label)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
-                      >
-                        <Link2 className="h-3.5 w-3.5" />
-                        {isBusy ? 'Linking…' : `Link ${provider.label}`}
+                        <Lock className="h-3.5 w-3.5" />
+                        Lock now
                       </button>
                     )}
                   </div>
-                );
-              })}
-            </div>
-          </div>
 
-          {/* Secondary Protection (Password, 2FA Code, or Both) */}
-          <div className="space-y-4 pt-1">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-semibold text-white">Secondary protection</h3>
-                <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-                  Add a secondary password, a 30s 6-digit 2FA code, or use both together after Google or GitHub sign-in.
-                </p>
-                <p className={`text-xs font-medium mt-1.5 ${hasAnyProtection ? 'text-cyan-300' : 'text-slate-500'}`}>
-                  Active mode: {protectionModeLabel}
-                </p>
-              </div>
-              {hasAnyProtection && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    resetAndClose();
-                    onLockVault();
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 min-h-[38px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap shrink-0 active:scale-95 transition-all"
-                >
-                  <Lock className="h-3.5 w-3.5" />
-                  Lock now
-                </button>
-              )}
-            </div>
+                  {/* Option A: Secondary Password */}
+                  <div className="rounded-xl bg-[#08101e] border border-slate-800 p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <KeyRound className="h-4 w-4 text-sky-400" />
+                          <h3 className="text-sm font-semibold text-white">Secondary password</h3>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                          {hasSecondaryPin
+                            ? `Enabled (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).`
+                            : `Numeric lock (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).`}
+                        </p>
+                      </div>
+                      <span
+                        className={`text-xs font-medium shrink-0 ${
+                          hasSecondaryPin ? 'text-emerald-400' : 'text-slate-500'
+                        }`}
+                      >
+                        {hasSecondaryPin ? 'On' : 'Off'}
+                      </span>
+                    </div>
 
-            {/* Option A: Secondary Password */}
-            <div className="rounded-xl bg-[#08101e] border border-slate-800 p-4 space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <KeyRound className="h-4 w-4 text-sky-400" />
-                    <h4 className="text-sm font-semibold text-white">Secondary password</h4>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-                    {hasSecondaryPin
-                      ? `Enabled (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).`
-                      : `Numeric lock (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).`}
-                  </p>
-                </div>
-                <span className={`text-xs font-medium shrink-0 ${hasSecondaryPin ? 'text-emerald-400' : 'text-slate-500'}`}>
-                  {hasSecondaryPin ? 'On' : 'Off'}
-                </span>
-              </div>
+                    {pinError && (
+                      <div
+                        role="alert"
+                        className="session-row-enter rounded-xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-300"
+                      >
+                        {pinError}
+                      </div>
+                    )}
+                    {pinNotice && (
+                      <div className="session-row-enter rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2">
+                        <ShieldCheck className="h-4 w-4 shrink-0" />
+                        <span>{pinNotice}</span>
+                      </div>
+                    )}
 
-              {pinError && (
-                <div
-                  role="alert"
-                  className="rounded-xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-300"
-                >
-                  {pinError}
-                </div>
-              )}
-              {pinNotice && (
-                <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 shrink-0" />
-                  <span>{pinNotice}</span>
-                </div>
-              )}
-
-              <form onSubmit={(e) => void handleSavePinSubmit(e)} className="space-y-3">
-                {hasSecondaryPin && (
-                  <div className="space-y-1">
-                    <label htmlFor="sec-pin-current" className="text-xs text-slate-300">
-                      Current secondary password
-                    </label>
-                    <input
-                      id="sec-pin-current"
-                      type={showPins ? 'text' : 'password'}
-                      inputMode="numeric"
-                      maxLength={SECONDARY_PIN_MAX}
-                      value={currentPin}
-                      onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))}
-                      placeholder="Enter current digits"
-                      className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-base min-[800px]:text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none min-h-[44px] min-[800px]:min-h-0"
-                    />
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <label htmlFor="sec-pin-new" className="text-slate-300">
-                      {hasSecondaryPin ? 'New password' : 'Password'} ({SECONDARY_PIN_MIN}–{SECONDARY_PIN_MAX} digits)
-                    </label>
-                    <span className="font-mono tabular-nums text-slate-500">
-                      {newPin.length}/{SECONDARY_PIN_MAX}
-                    </span>
-                  </div>
-                  <div className="relative">
-                    <input
-                      id="sec-pin-new"
-                      type={showPins ? 'text' : 'password'}
-                      inputMode="numeric"
-                      maxLength={SECONDARY_PIN_MAX}
-                      value={newPin}
-                      onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))}
-                      placeholder={`Digits only (min ${SECONDARY_PIN_MIN}, max ${SECONDARY_PIN_MAX})`}
-                      className="w-full rounded-lg bg-[#0e192d] border border-slate-700 pl-3 pr-11 py-2 text-base min-[800px]:text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none min-h-[44px] min-[800px]:min-h-0"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPins((s) => !s)}
-                      className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white"
-                      aria-label={showPins ? 'Hide passwords' : 'Show passwords'}
-                    >
-                      {showPins ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <label htmlFor="sec-pin-confirm" className="text-xs text-slate-300">
-                    Confirm {hasSecondaryPin ? 'new password' : 'password'}
-                  </label>
-                  <input
-                    id="sec-pin-confirm"
-                    type={showPins ? 'text' : 'password'}
-                    inputMode="numeric"
-                    maxLength={SECONDARY_PIN_MAX}
-                    value={confirmPin}
-                    onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))}
-                    placeholder="Re-enter digits"
-                    className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-base min-[800px]:text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none min-h-[44px] min-[800px]:min-h-0"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  {hasSecondaryPin ? (
-                    <button
-                      type="button"
-                      disabled={pinBusy}
-                      onClick={() => void handleRemovePin()}
-                      className="rounded-lg border border-slate-700 px-3 min-h-[40px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-300 hover:text-red-300 hover:border-red-500/40 disabled:opacity-50 transition-colors"
-                    >
-                      Remove password
-                    </button>
-                  ) : (
-                    <span className="text-[11px] text-slate-500">Salted PBKDF2-SHA256 hash.</span>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={pinBusy}
-                    className="rounded-lg bg-sky-500 px-3.5 min-h-[40px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 transition-colors"
-                  >
-                    {pinBusy
-                      ? 'Saving…'
-                      : hasSecondaryPin
-                        ? 'Update password'
-                        : 'Set password'}
-                  </button>
-                </div>
-              </form>
-            </div>
-
-            {/* Option B: Secondary 2FA (30s · 6-digit TOTP) */}
-            <div className="rounded-xl bg-[#08101e] border border-slate-800 p-4 space-y-3">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <Shield className="h-4 w-4 text-cyan-400" />
-                    <h4 className="text-sm font-semibold text-white">Secondary 2FA code</h4>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-                    {hasSecondaryTotp
-                      ? 'Active · 30s 6-digit TOTP code required to unlock.'
-                      : 'Time-based 30s 6-digit code from any authenticator app.'}
-                  </p>
-                </div>
-                <span className={`text-xs font-medium shrink-0 ${hasSecondaryTotp ? 'text-emerald-400' : 'text-slate-500'}`}>
-                  {hasSecondaryTotp ? 'On' : 'Off'}
-                </span>
-              </div>
-
-              {totpError && (
-                <div
-                  role="alert"
-                  className="rounded-xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-300"
-                >
-                  {totpError}
-                </div>
-              )}
-              {totpNotice && (
-                <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2">
-                  <ShieldCheck className="h-4 w-4 shrink-0" />
-                  <span>{totpNotice}</span>
-                </div>
-              )}
-
-              {!hasSecondaryTotp && !pendingTotpSecret && (
-                <div className="flex items-center justify-between gap-3 pt-1">
-                  <span className="text-[11px] text-slate-500">RFC 6238 · SHA-1 · 6 digits · 30s</span>
-                  <button
-                    type="button"
-                    onClick={handleStartTotpSetup}
-                    className="rounded-lg bg-cyan-500 px-3.5 min-h-[40px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 active:scale-95 transition-all whitespace-nowrap shrink-0"
-                  >
-                    Set up 2FA code
-                  </button>
-                </div>
-              )}
-
-              {!hasSecondaryTotp && pendingTotpSecret && (
-                <form onSubmit={(e) => void handleConfirmEnableTotp(e)} className="space-y-3.5 pt-1 border-t border-slate-800/80">
-                  <p className="text-xs text-slate-300 leading-relaxed pt-2">
-                    1. Scan this QR code (or copy the key) into your authenticator app:
-                  </p>
-                  <div className="flex flex-col min-[800px]:flex-row items-center gap-4">
-                    <button
-                      type="button"
-                      disabled={!pendingTotpQrUrl}
-                      onClick={() => setTotpQrFullscreen(true)}
-                      aria-label="Open secondary 2FA QR code full screen"
-                      title="Open full screen"
-                      className="rounded-xl bg-white p-2.5 shrink-0 cursor-zoom-in disabled:cursor-default active:scale-[0.98] transition-transform"
-                    >
-                      {pendingTotpQrUrl ? (
-                        <img
-                          src={pendingTotpQrUrl}
-                          alt="Secondary 2FA setup QR code"
-                          className="h-36 w-36 block"
-                        />
-                      ) : (
-                        <div className="h-36 w-36 flex items-center justify-center text-xs text-slate-600">
-                          Generating…
+                    <form onSubmit={(e) => void handleSavePinSubmit(e)} className="space-y-3">
+                      {hasSecondaryPin && (
+                        <div className="space-y-1">
+                          <label htmlFor="sec-pin-current" className="text-xs text-slate-300">
+                            Current secondary password
+                          </label>
+                          <input
+                            id="sec-pin-current"
+                            type={showPins ? 'text' : 'password'}
+                            inputMode="numeric"
+                            maxLength={SECONDARY_PIN_MAX}
+                            value={currentPin}
+                            onChange={(e) =>
+                              setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))
+                            }
+                            placeholder="Enter current digits"
+                            className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-base min-[800px]:text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none min-h-[44px] min-[800px]:min-h-[38px]"
+                          />
                         </div>
                       )}
-                    </button>
-                    <div className="w-full space-y-2 min-w-0">
-                      <div className="text-[11px] text-slate-400">Manual setup key (30s · 6 digits):</div>
-                      <div className="rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 font-mono text-xs text-cyan-200 break-all leading-relaxed">
-                        {formatSecretGrouped(pendingTotpSecret)}
+
+                      <div className="grid grid-cols-1 min-[800px]:grid-cols-2 gap-3">
+                        <div className="space-y-1">
+                          <div className="flex items-center justify-between text-xs">
+                            <label htmlFor="sec-pin-new" className="text-slate-300">
+                              {hasSecondaryPin ? 'New password' : 'Password'}
+                            </label>
+                            <span className="font-mono tabular-nums text-slate-500">
+                              {newPin.length}/{SECONDARY_PIN_MAX}
+                            </span>
+                          </div>
+                          <div className="relative">
+                            <input
+                              id="sec-pin-new"
+                              type={showPins ? 'text' : 'password'}
+                              inputMode="numeric"
+                              maxLength={SECONDARY_PIN_MAX}
+                              value={newPin}
+                              onChange={(e) =>
+                                setNewPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))
+                              }
+                              placeholder={`${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits`}
+                              className="w-full rounded-lg bg-[#0e192d] border border-slate-700 pl-3 pr-11 py-2 text-base min-[800px]:text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none min-h-[44px] min-[800px]:min-h-[38px]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowPins((s) => !s)}
+                              className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white active:scale-95 transition-all"
+                              aria-label={showPins ? 'Hide passwords' : 'Show passwords'}
+                            >
+                              {showPins ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="space-y-1">
+                          <label htmlFor="sec-pin-confirm" className="block text-xs text-slate-300">
+                            Confirm password
+                          </label>
+                          <input
+                            id="sec-pin-confirm"
+                            type={showPins ? 'text' : 'password'}
+                            inputMode="numeric"
+                            maxLength={SECONDARY_PIN_MAX}
+                            value={confirmPin}
+                            onChange={(e) =>
+                              setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))
+                            }
+                            placeholder="Re-enter digits"
+                            className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-base min-[800px]:text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none min-h-[44px] min-[800px]:min-h-[38px]"
+                          />
+                        </div>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => void handleCopyTotpSecret()}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 min-h-[38px] text-xs font-medium text-slate-200 hover:bg-slate-800 active:scale-95 transition-all"
-                        >
-                          {totpCopiedSecret ? (
-                            <>
-                              <Check className="h-3.5 w-3.5 text-emerald-400" />
-                              Copied key
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3.5 w-3.5" />
-                              Copy key
-                            </>
-                          )}
-                        </button>
-                        {pendingTotpQrUrl && (
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        {hasSecondaryPin ? (
                           <button
                             type="button"
-                            onClick={() => setTotpQrFullscreen(true)}
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 min-h-[38px] text-xs font-medium text-slate-200 hover:bg-slate-800 active:scale-95 transition-all"
+                            disabled={pinBusy}
+                            onClick={() => void handleRemovePin()}
+                            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 px-3 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-medium text-slate-300 hover:text-red-300 hover:border-red-500/40 disabled:opacity-50 active:scale-[0.97] transition-all"
                           >
-                            <Maximize2 className="h-3.5 w-3.5" />
-                            Full screen
+                            Remove password
                           </button>
+                        ) : (
+                          <span className="text-[11px] text-slate-500">
+                            Salted PBKDF2-SHA256 hash.
+                          </span>
+                        )}
+                        <button
+                          type="submit"
+                          disabled={pinBusy}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-sky-500 px-4 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 active:scale-[0.97] transition-all"
+                        >
+                          {pinBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                          {pinBusy
+                            ? 'Saving…'
+                            : hasSecondaryPin
+                              ? 'Update password'
+                              : 'Set password'}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+
+                  {/* Option B: Secondary 2FA (30s · 6-digit TOTP) */}
+                  <div className="rounded-xl bg-[#08101e] border border-slate-800 p-4 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <Shield className="h-4 w-4 text-cyan-400" />
+                          <h3 className="text-sm font-semibold text-white">Secondary 2FA code</h3>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                          {hasSecondaryTotp
+                            ? 'Active · 30s 6-digit TOTP code required to unlock.'
+                            : 'Time-based 30s 6-digit code from any authenticator app.'}
+                        </p>
+                      </div>
+                      <span
+                        className={`text-xs font-medium shrink-0 ${
+                          hasSecondaryTotp ? 'text-emerald-400' : 'text-slate-500'
+                        }`}
+                      >
+                        {hasSecondaryTotp ? 'On' : 'Off'}
+                      </span>
+                    </div>
+
+                    {totpError && (
+                      <div
+                        role="alert"
+                        className="session-row-enter rounded-xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-300"
+                      >
+                        {totpError}
+                      </div>
+                    )}
+                    {totpNotice && (
+                      <div className="session-row-enter rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2">
+                        <ShieldCheck className="h-4 w-4 shrink-0" />
+                        <span>{totpNotice}</span>
+                      </div>
+                    )}
+
+                    {!hasSecondaryTotp && !isTotpSetupOpen && (
+                      <div className="flex items-center justify-between gap-3 pt-1 flex-wrap">
+                        <span className="text-[11px] text-slate-500">
+                          RFC 6238 · SHA-1 · 6 digits · 30s
+                        </span>
+                        <button
+                          type="button"
+                          onClick={handleStartTotpSetup}
+                          className="rounded-lg bg-cyan-500 px-3.5 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-semibold text-slate-950 hover:bg-cyan-400 active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
+                        >
+                          Set up 2FA code
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Smoothly expanding setup panel */}
+                    <div
+                      className="smooth-panel"
+                      data-open={isTotpSetupOpen ? 'true' : 'false'}
+                      aria-hidden={!isTotpSetupOpen}
+                    >
+                      <div className="smooth-panel-inner">
+                        {isTotpSetupOpen && (
+                          <form
+                            onSubmit={(e) => void handleConfirmEnableTotp(e)}
+                            className="space-y-3.5 pt-3 border-t border-slate-800/80"
+                          >
+                            <p className="text-xs text-slate-300 leading-relaxed">
+                              1. Scan this QR code (or copy the key) into your authenticator app:
+                            </p>
+                            <div className="flex flex-col min-[800px]:flex-row items-center gap-4">
+                              <button
+                                type="button"
+                                disabled={!pendingTotpQrUrl}
+                                onClick={() => setTotpQrFullscreen(true)}
+                                aria-label="Open secondary 2FA QR code full screen"
+                                title="Open full screen"
+                                className="rounded-xl bg-white p-2.5 shrink-0 cursor-zoom-in disabled:cursor-default active:scale-[0.98] transition-transform"
+                              >
+                                {pendingTotpQrUrl ? (
+                                  <img
+                                    src={pendingTotpQrUrl}
+                                    alt="Secondary 2FA setup QR code"
+                                    className="h-36 w-36 block"
+                                  />
+                                ) : (
+                                  <div className="h-36 w-36 flex items-center justify-center text-xs text-slate-600">
+                                    Generating…
+                                  </div>
+                                )}
+                              </button>
+                              <div className="w-full space-y-2 min-w-0">
+                                <div className="text-[11px] text-slate-400">
+                                  Manual setup key (30s · 6 digits):
+                                </div>
+                                <div className="rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 font-mono text-xs text-cyan-200 break-all leading-relaxed">
+                                  {formatSecretGrouped(pendingTotpSecret)}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCopyTotpSecret()}
+                                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 min-h-[38px] text-xs font-medium text-slate-200 hover:bg-slate-800 active:scale-[0.97] transition-all"
+                                  >
+                                    {totpCopiedSecret ? (
+                                      <>
+                                        <Check className="h-3.5 w-3.5 text-emerald-400" />
+                                        Copied key
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="h-3.5 w-3.5" />
+                                        Copy key
+                                      </>
+                                    )}
+                                  </button>
+                                  {pendingTotpQrUrl && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setTotpQrFullscreen(true)}
+                                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 min-h-[38px] text-xs font-medium text-slate-200 hover:bg-slate-800 active:scale-[0.97] transition-all"
+                                    >
+                                      <Maximize2 className="h-3.5 w-3.5" />
+                                      Full screen
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <div className="flex items-center justify-between gap-2 text-xs">
+                                <label htmlFor="sec-totp-verify" className="text-slate-300">
+                                  2. Enter the 6-digit code to activate
+                                </label>
+                                <CountdownRing
+                                  remainingInt={totpProgress.remainingInt}
+                                  fractionRemaining={totpProgress.fractionRemaining}
+                                  size={26}
+                                  strokeWidth={2.5}
+                                />
+                              </div>
+                              <input
+                                id="sec-totp-verify"
+                                type="text"
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                maxLength={SECONDARY_TOTP_DIGITS}
+                                value={totpVerifyCode}
+                                onChange={(e) => {
+                                  setTotpVerifyCode(
+                                    e.target.value.replace(/\D/g, '').slice(0, SECONDARY_TOTP_DIGITS)
+                                  );
+                                  if (totpError) setTotpError(null);
+                                }}
+                                placeholder="000000"
+                                className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-center text-lg min-[800px]:text-base font-mono font-semibold tracking-[0.35em] text-white placeholder:text-slate-600 focus:border-cyan-400 focus:outline-none min-h-[46px]"
+                              />
+                            </div>
+
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                disabled={totpBusy}
+                                onClick={() => {
+                                  setPendingTotpSecret('');
+                                  setPendingTotpQrUrl('');
+                                  setTotpQrFullscreen(false);
+                                  setTotpVerifyCode('');
+                                  setTotpError(null);
+                                }}
+                                className="rounded-lg border border-slate-700 px-3 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-medium text-slate-300 hover:bg-slate-800 disabled:opacity-50 active:scale-[0.97] transition-all"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={totpBusy || totpVerifyCode.length !== SECONDARY_TOTP_DIGITS}
+                                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-cyan-500 px-3.5 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 active:scale-[0.97] transition-all"
+                              >
+                                {totpBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                {totpBusy ? 'Verifying…' : 'Enable 2FA'}
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </div>
+                    </div>
+
+                    {hasSecondaryTotp && !isTotpDisableOpen && (
+                      <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                        <span className="text-[11px] text-slate-500">
+                          {hasSecondaryPin
+                            ? 'Used together with your secondary password.'
+                            : 'Used alone to unlock your vault.'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTotpDisableOpen(true);
+                            setTotpDisableCode('');
+                            setTotpError(null);
+                            setTotpNotice(null);
+                          }}
+                          className="rounded-lg border border-slate-700 px-3 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-medium text-slate-300 hover:text-red-300 hover:border-red-500/40 active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
+                        >
+                          Disable 2FA
+                        </button>
+                      </div>
+                    )}
+
+                    <div
+                      className="smooth-panel"
+                      data-open={isTotpDisableOpen ? 'true' : 'false'}
+                      aria-hidden={!isTotpDisableOpen}
+                    >
+                      <div className="smooth-panel-inner">
+                        {isTotpDisableOpen && (
+                          <form
+                            onSubmit={(e) => void handleConfirmDisableTotp(e)}
+                            className="space-y-3 pt-3 border-t border-slate-800/80"
+                          >
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <label htmlFor="sec-totp-disable" className="text-slate-300">
+                                Enter current 6-digit code to disable 2FA
+                              </label>
+                              <CountdownRing
+                                remainingInt={totpProgress.remainingInt}
+                                fractionRemaining={totpProgress.fractionRemaining}
+                                size={26}
+                                strokeWidth={2.5}
+                              />
+                            </div>
+                            <input
+                              id="sec-totp-disable"
+                              type="text"
+                              inputMode="numeric"
+                              autoComplete="one-time-code"
+                              maxLength={SECONDARY_TOTP_DIGITS}
+                              value={totpDisableCode}
+                              onChange={(e) => {
+                                setTotpDisableCode(
+                                  e.target.value.replace(/\D/g, '').slice(0, SECONDARY_TOTP_DIGITS)
+                                );
+                                if (totpError) setTotpError(null);
+                              }}
+                              placeholder="000000"
+                              className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-center text-lg min-[800px]:text-base font-mono font-semibold tracking-[0.35em] text-white placeholder:text-slate-600 focus:border-red-400 focus:outline-none min-h-[46px]"
+                            />
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                disabled={totpBusy}
+                                onClick={() => {
+                                  setTotpDisableOpen(false);
+                                  setTotpDisableCode('');
+                                  setTotpError(null);
+                                }}
+                                className="rounded-lg border border-slate-700 px-3 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-medium text-slate-300 hover:bg-slate-800 active:scale-[0.97] transition-all"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="submit"
+                                disabled={totpBusy || totpDisableCode.length !== SECONDARY_TOTP_DIGITS}
+                                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-600 px-3.5 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50 active:scale-[0.97] transition-all"
+                              >
+                                {totpBusy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                                {totpBusy ? 'Disabling…' : 'Confirm disable'}
+                              </button>
+                            </div>
+                          </form>
                         )}
                       </div>
                     </div>
                   </div>
-
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-xs">
-                      <label htmlFor="sec-totp-verify" className="text-slate-300">
-                        2. Enter the 6-digit code to activate
-                      </label>
-                      <CountdownRing
-                        remainingInt={totpProgress.remainingInt}
-                        fractionRemaining={totpProgress.fractionRemaining}
-                        size={26}
-                        strokeWidth={2.5}
-                      />
-                    </div>
-                    <input
-                      id="sec-totp-verify"
-                      type="text"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={SECONDARY_TOTP_DIGITS}
-                      value={totpVerifyCode}
-                      onChange={(e) => {
-                        setTotpVerifyCode(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_TOTP_DIGITS));
-                        if (totpError) setTotpError(null);
-                      }}
-                      placeholder="000000"
-                      className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-center text-lg min-[800px]:text-base font-mono font-semibold tracking-[0.35em] text-white placeholder:text-slate-600 focus:border-cyan-400 focus:outline-none min-h-[46px]"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      disabled={totpBusy}
-                      onClick={() => {
-                        setPendingTotpSecret('');
-                        setPendingTotpQrUrl('');
-                        setTotpVerifyCode('');
-                        setTotpError(null);
-                      }}
-                      className="rounded-lg border border-slate-700 px-3 min-h-[40px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 disabled:opacity-50"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={totpBusy || totpVerifyCode.length !== SECONDARY_TOTP_DIGITS}
-                      className="rounded-lg bg-cyan-500 px-3.5 min-h-[40px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 transition-colors"
-                    >
-                      {totpBusy ? 'Verifying…' : 'Enable 2FA'}
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {hasSecondaryTotp && !totpDisableOpen && (
-                <div className="flex items-center justify-between gap-2 pt-1">
-                  <span className="text-[11px] text-slate-500">
-                    {hasSecondaryPin ? 'Used together with your secondary password.' : 'Used alone to unlock your vault.'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTotpDisableOpen(true);
-                      setTotpDisableCode('');
-                      setTotpError(null);
-                      setTotpNotice(null);
-                    }}
-                    className="rounded-lg border border-slate-700 px-3 min-h-[38px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-300 hover:text-red-300 hover:border-red-500/40 transition-colors whitespace-nowrap shrink-0"
-                  >
-                    Disable 2FA
-                  </button>
                 </div>
               )}
 
-              {hasSecondaryTotp && totpDisableOpen && (
-                <form onSubmit={(e) => void handleConfirmDisableTotp(e)} className="space-y-3 pt-2 border-t border-slate-800/80">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <label htmlFor="sec-totp-disable" className="text-slate-300">
-                      Enter current 6-digit code to disable 2FA
-                    </label>
-                    <CountdownRing
-                      remainingInt={totpProgress.remainingInt}
-                      fractionRemaining={totpProgress.fractionRemaining}
-                      size={26}
-                      strokeWidth={2.5}
-                    />
+              {/* TAB: Active Sessions */}
+              {activeTab === 'sessions' && (
+                <div key="tab-sessions" className="account-tab-enter space-y-4">
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <p className="text-xs text-slate-400 leading-relaxed flex-1 min-w-[200px]">
+                      Each sign-in creates a unique session bound to your browser user-agent, timezone, and language. Changing any bound attribute flags and signs out that session.
+                    </p>
+                    {otherActiveCount > 0 && (
+                      <button
+                        type="button"
+                        disabled={sessionBusyId !== null}
+                        onClick={() => void handleRevokeOthers()}
+                        className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 px-3 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-medium text-slate-200 hover:text-red-300 hover:border-red-500/40 whitespace-nowrap shrink-0 disabled:opacity-50 active:scale-[0.97] transition-all"
+                      >
+                        {sessionBusyId === '__others__' && (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        )}
+                        {sessionBusyId === '__others__'
+                          ? 'Revoking…'
+                          : `Revoke others (${otherActiveCount})`}
+                      </button>
+                    )}
                   </div>
-                  <input
-                    id="sec-totp-disable"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={SECONDARY_TOTP_DIGITS}
-                    value={totpDisableCode}
-                    onChange={(e) => {
-                      setTotpDisableCode(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_TOTP_DIGITS));
-                      if (totpError) setTotpError(null);
-                    }}
-                    placeholder="000000"
-                    className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-center text-lg min-[800px]:text-base font-mono font-semibold tracking-[0.35em] text-white placeholder:text-slate-600 focus:border-red-400 focus:outline-none min-h-[46px]"
-                  />
-                  <div className="flex items-center justify-end gap-2">
-                    <button
-                      type="button"
-                      disabled={totpBusy}
-                      onClick={() => {
-                        setTotpDisableOpen(false);
-                        setTotpDisableCode('');
-                        setTotpError(null);
-                      }}
-                      className="rounded-lg border border-slate-700 px-3 min-h-[40px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={totpBusy || totpDisableCode.length !== SECONDARY_TOTP_DIGITS}
-                      className="rounded-lg bg-red-600 px-3.5 min-h-[40px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
-                    >
-                      {totpBusy ? 'Disabling…' : 'Confirm disable'}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </div>
-          </div>
 
-          {/* Active & Bound Login Sessions */}
-          <div className="space-y-3 pt-1">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <MonitorSmartphone className="h-4 w-4 text-sky-400" />
-                  <h3 className="text-sm font-semibold text-white">Active sessions</h3>
-                </div>
-                <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-                  Each sign-in creates a unique session bound to your browser user-agent, timezone, and language. Changing any bound attribute flags and signs out that session.
-                </p>
-              </div>
-              {otherActiveCount > 0 && (
-                <button
-                  type="button"
-                  disabled={sessionBusyId !== null}
-                  onClick={() => void handleRevokeOthers()}
-                  className="rounded-lg border border-slate-700 px-2.5 min-h-[36px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-200 hover:text-red-300 hover:border-red-500/40 whitespace-nowrap shrink-0 disabled:opacity-50 transition-colors"
-                >
-                  {sessionBusyId === '__others__' ? 'Revoking…' : `Revoke others (${otherActiveCount})`}
-                </button>
-              )}
-            </div>
-
-            {sessionError && (
-              <div role="alert" className="rounded-xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-300">
-                {sessionError}
-              </div>
-            )}
-
-            <div className="rounded-xl bg-[#08101e] border border-slate-800 overflow-hidden transition-colors">
-              {loadingSessions ? (
-                <div className="px-4 py-4 text-xs text-slate-400">Loading active sessions…</div>
-              ) : displayedActiveSessions.length === 0 ? (
-                <div className="px-4 py-4 text-xs text-slate-400 session-row-enter">
-                  No active sessions recorded.
-                </div>
-              ) : (
-                displayedActiveSessions.map(({ session: sess, phase }, idx) => {
-                  const isCurrent = sess.sessionId === currentSessionId;
-                  const lastSeenMs = sess.lastSeenAt ? sess.lastSeenAt.toMillis() : null;
-                  const isRevoking = phase === 'revoking';
-                  const isExiting = phase === 'exiting';
-                  return (
+                  {sessionError && (
                     <div
-                      key={sess.id}
-                      data-state={phase === 'idle' ? undefined : phase}
-                      className="session-row-shell"
+                      role="alert"
+                      className="session-row-enter rounded-xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-300"
                     >
-                      <div className="session-row-inner">
-                        <div
-                          className={`session-row-content p-3.5 flex flex-col min-[800px]:flex-row min-[800px]:items-start justify-between gap-3 transition-colors duration-200 ${
-                            idx > 0 ? 'border-t border-slate-800/80' : ''
-                          }`}
-                        >
-                          <div className="min-w-0 space-y-1.5 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="text-sm font-semibold text-white">
-                                {sess.deviceLabel}
-                              </span>
-                              {isCurrent && (
-                                <span className="text-[11px] font-medium text-emerald-400">
-                                  This device
-                                </span>
-                              )}
-                              {isExiting && (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-300 session-row-enter">
-                                  <Check className="h-3 w-3" />
-                                  Revoked
-                                </span>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
-                              <span className="font-mono text-slate-300" title={sess.sessionId}>
-                                {formatShortSessionId(sess.sessionId)}
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <Globe className="h-3 w-3 text-slate-500" />
-                                {sess.timezone} · {sess.language}
-                              </span>
-                              <span>{formatRelativeSessionTime(lastSeenMs)}</span>
-                            </div>
-                            <div
-                              className="text-[11px] text-slate-500 truncate max-w-full"
-                              title={sess.userAgent}
-                            >
-                              {sess.userAgent}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            disabled={sessionBusyId !== null || phase !== 'idle'}
-                            onClick={() => void handleRevokeOne(sess.sessionId)}
-                            className={`self-start min-[800px]:self-center inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 min-h-[38px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium whitespace-nowrap shrink-0 active:scale-95 transition-all duration-200 ${
-                              isExiting
-                                ? 'border-red-500/40 bg-red-500/15 text-red-200'
-                                : isRevoking
-                                  ? 'border-red-500/35 bg-red-500/10 text-red-200 opacity-90'
-                                  : 'border-slate-700 text-slate-200 hover:text-red-300 hover:border-red-500/40 disabled:opacity-50'
-                            }`}
-                          >
-                            {isRevoking ? (
-                              <>
-                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                {isCurrent ? 'Signing out…' : 'Revoking…'}
-                              </>
-                            ) : isExiting ? (
-                              <>
-                                <Check className="h-3.5 w-3.5" />
-                                Revoked
-                              </>
-                            ) : isCurrent ? (
-                              'Sign out'
-                            ) : (
-                              'Revoke'
-                            )}
-                          </button>
-                        </div>
-                      </div>
+                      {sessionError}
                     </div>
-                  );
-                })
-              )}
-            </div>
+                  )}
 
-            {displayedInactiveSessions.length > 0 && (
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => setShowSessionHistory((prev) => !prev)}
-                  aria-expanded={showSessionHistory}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-200 transition-colors"
-                >
-                  <ChevronDown
-                    data-open={showSessionHistory ? 'true' : 'false'}
-                    className="h-3.5 w-3.5 session-chevron"
-                  />
-                  <span>
-                    {showSessionHistory ? 'Hide' : 'Show'} revoked & flagged sessions (
-                    {displayedInactiveSessions.length})
-                  </span>
-                </button>
-                <div
-                  className="session-history-shell"
-                  data-open={showSessionHistory ? 'true' : 'false'}
-                  aria-hidden={!showSessionHistory}
-                >
-                  <div className="overflow-hidden min-h-0">
-                    <div className="rounded-xl bg-[#08101e] border border-slate-800/80 overflow-hidden">
-                      {displayedInactiveSessions.map(({ session: sess, phase }, idx) => {
-                        const isFlagged = sess.status === 'flagged';
-                        const isClearing = phase === 'clearing';
+                  <div className="rounded-xl bg-[#08101e] border border-slate-800 overflow-hidden transition-colors">
+                    {loadingSessions ? (
+                      <div className="px-4 py-4 text-xs text-slate-400">
+                        Loading active sessions…
+                      </div>
+                    ) : displayedActiveSessions.length === 0 ? (
+                      <div className="px-4 py-4 text-xs text-slate-400 session-row-enter">
+                        No active sessions recorded.
+                      </div>
+                    ) : (
+                      displayedActiveSessions.map(({ session: sess, phase }, idx) => {
+                        const isCurrent = sess.sessionId === currentSessionId;
+                        const lastSeenMs = sess.lastSeenAt ? sess.lastSeenAt.toMillis() : null;
+                        const isRevoking = phase === 'revoking';
                         const isExiting = phase === 'exiting';
                         return (
                           <div
                             key={sess.id}
-                            data-state={isExiting ? 'exiting-neutral' : isClearing ? 'revoking' : undefined}
-                            className="session-row-shell session-row-enter"
+                            data-state={phase === 'idle' ? undefined : phase}
+                            className="session-row-shell"
                           >
                             <div className="session-row-inner">
                               <div
-                                className={`session-row-content px-3.5 py-3 flex items-start justify-between gap-3 transition-colors duration-200 ${
-                                  idx > 0 ? 'border-t border-slate-800/70' : ''
+                                className={`session-row-content p-3.5 flex flex-col min-[800px]:flex-row min-[800px]:items-start justify-between gap-3 transition-colors duration-200 ${
+                                  idx > 0 ? 'border-t border-slate-800/80' : ''
                                 }`}
                               >
-                                <div className="min-w-0 space-y-1 flex-1">
-                                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                                    {isFlagged ? (
-                                      <span className="inline-flex items-center gap-1 font-medium text-amber-300">
-                                        <AlertTriangle className="h-3.5 w-3.5" />
-                                        Flagged
+                                <div className="min-w-0 space-y-1.5 flex-1">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-sm font-semibold text-white">
+                                      {sess.deviceLabel}
+                                    </span>
+                                    {isCurrent && (
+                                      <span className="text-[11px] font-medium text-emerald-400">
+                                        This device
                                       </span>
-                                    ) : (
-                                      <span className="font-medium text-slate-400">Revoked</span>
                                     )}
-                                    <span className="text-slate-300 truncate">{sess.deviceLabel}</span>
-                                    <span className="font-mono text-[11px] text-slate-500">
+                                    {isExiting && (
+                                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-300 session-row-enter">
+                                        <Check className="h-3 w-3" />
+                                        Revoked
+                                      </span>
+                                    )}
+                                  </div>
+                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+                                    <span className="font-mono text-slate-300" title={sess.sessionId}>
                                       {formatShortSessionId(sess.sessionId)}
                                     </span>
+                                    <span className="inline-flex items-center gap-1">
+                                      <Globe className="h-3 w-3 text-slate-500" />
+                                      {sess.timezone} · {sess.language}
+                                    </span>
+                                    <span>{formatRelativeSessionTime(lastSeenMs)}</span>
                                   </div>
-                                  {sess.flagReason && (
-                                    <div className="text-[11px] text-slate-400">{sess.flagReason}</div>
-                                  )}
-                                  <div className="text-[11px] text-slate-500">
-                                    {sess.timezone} · {sess.language}
+                                  <div
+                                    className="text-[11px] text-slate-500 truncate max-w-full"
+                                    title={sess.userAgent}
+                                  >
+                                    {sess.userAgent}
                                   </div>
                                 </div>
                                 <button
                                   type="button"
                                   disabled={sessionBusyId !== null || phase !== 'idle'}
-                                  tabIndex={showSessionHistory ? 0 : -1}
-                                  onClick={() => void handleClearRecord(sess.sessionId)}
-                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2.5 min-h-[34px] min-[800px]:min-h-0 min-[800px]:py-1 text-[11px] text-slate-400 hover:text-white hover:bg-slate-800 shrink-0 disabled:opacity-50 transition-colors"
+                                  onClick={() => void handleRevokeOne(sess.sessionId)}
+                                  className={`self-start min-[800px]:self-center inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-medium whitespace-nowrap shrink-0 active:scale-[0.97] transition-all duration-200 ${
+                                    isExiting
+                                      ? 'border-red-500/40 bg-red-500/15 text-red-200'
+                                      : isRevoking
+                                        ? 'border-red-500/35 bg-red-500/10 text-red-200 opacity-90'
+                                        : 'border-slate-700 text-slate-200 hover:text-red-300 hover:border-red-500/40 disabled:opacity-50'
+                                  }`}
                                 >
-                                  {isClearing ? (
+                                  {isRevoking ? (
                                     <>
-                                      <Loader2 className="h-3 w-3 animate-spin" />
-                                      Removing…
+                                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                      {isCurrent ? 'Signing out…' : 'Revoking…'}
                                     </>
+                                  ) : isExiting ? (
+                                    <>
+                                      <Check className="h-3.5 w-3.5" />
+                                      Revoked
+                                    </>
+                                  ) : isCurrent ? (
+                                    'Sign out'
                                   ) : (
-                                    'Clear'
+                                    'Revoke'
                                   )}
                                 </button>
                               </div>
                             </div>
                           </div>
                         );
-                      })}
+                      })
+                    )}
+                  </div>
+
+                  {displayedInactiveSessions.length > 0 && (
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowSessionHistory((prev) => !prev)}
+                        aria-expanded={showSessionHistory}
+                        className="inline-flex items-center gap-1.5 min-h-[36px] text-xs font-medium text-slate-400 hover:text-slate-200 transition-colors"
+                      >
+                        <ChevronDown
+                          data-open={showSessionHistory ? 'true' : 'false'}
+                          className="h-3.5 w-3.5 session-chevron"
+                        />
+                        <span>
+                          {showSessionHistory ? 'Hide' : 'Show'} revoked & flagged sessions (
+                          {displayedInactiveSessions.length})
+                        </span>
+                      </button>
+                      <div
+                        className="session-history-shell"
+                        data-open={showSessionHistory ? 'true' : 'false'}
+                        aria-hidden={!showSessionHistory}
+                      >
+                        <div className="overflow-hidden min-h-0">
+                          <div className="rounded-xl bg-[#08101e] border border-slate-800/80 overflow-hidden">
+                            {displayedInactiveSessions.map(({ session: sess, phase }, idx) => {
+                              const isFlagged = sess.status === 'flagged';
+                              const isClearing = phase === 'clearing';
+                              const isExiting = phase === 'exiting';
+                              return (
+                                <div
+                                  key={sess.id}
+                                  data-state={
+                                    isExiting
+                                      ? 'exiting-neutral'
+                                      : isClearing
+                                        ? 'revoking'
+                                        : undefined
+                                  }
+                                  className="session-row-shell session-row-enter"
+                                >
+                                  <div className="session-row-inner">
+                                    <div
+                                      className={`session-row-content px-3.5 py-3 flex items-start justify-between gap-3 transition-colors duration-200 ${
+                                        idx > 0 ? 'border-t border-slate-800/70' : ''
+                                      }`}
+                                    >
+                                      <div className="min-w-0 space-y-1 flex-1">
+                                        <div className="flex flex-wrap items-center gap-2 text-xs">
+                                          {isFlagged ? (
+                                            <span className="inline-flex items-center gap-1 font-medium text-amber-300">
+                                              <AlertTriangle className="h-3.5 w-3.5" />
+                                              Flagged
+                                            </span>
+                                          ) : (
+                                            <span className="font-medium text-slate-400">
+                                              Revoked
+                                            </span>
+                                          )}
+                                          <span className="text-slate-300 truncate">
+                                            {sess.deviceLabel}
+                                          </span>
+                                          <span className="font-mono text-[11px] text-slate-500">
+                                            {formatShortSessionId(sess.sessionId)}
+                                          </span>
+                                        </div>
+                                        {sess.flagReason && (
+                                          <div className="text-[11px] text-slate-400">
+                                            {sess.flagReason}
+                                          </div>
+                                        )}
+                                        <div className="text-[11px] text-slate-500">
+                                          {sess.timezone} · {sess.language}
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        disabled={sessionBusyId !== null || phase !== 'idle'}
+                                        tabIndex={showSessionHistory ? 0 : -1}
+                                        onClick={() => void handleClearRecord(sess.sessionId)}
+                                        className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2.5 min-h-[36px] min-[800px]:min-h-[30px] text-[11px] text-slate-400 hover:text-white hover:bg-slate-800 shrink-0 disabled:opacity-50 active:scale-[0.97] transition-all"
+                                      >
+                                        {isClearing ? (
+                                          <>
+                                            <Loader2 className="h-3 w-3 animate-spin" />
+                                            Removing…
+                                          </>
+                                        ) : (
+                                          'Clear'
+                                        )}
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB: Danger Zone (Delete Account) */}
+              {activeTab === 'danger' && (
+                <div key="tab-danger" className="account-tab-enter space-y-4">
+                  <div className="rounded-xl border border-red-500/30 bg-red-500/5 p-5 space-y-4">
+                    <div className="flex flex-col min-[800px]:flex-row min-[800px]:items-start justify-between gap-4">
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2 text-red-300">
+                          <AlertTriangle className="h-4 w-4 shrink-0" />
+                          <h3 className="text-sm font-semibold">Immediate account deletion</h3>
+                        </div>
+                        <p className="text-xs text-slate-300/85 leading-relaxed">
+                          This permanently deletes your secfactor account, profile, secondary protection settings, all active and historical sessions, every synced 2FA token, and all stored passwords. This cannot be undone.
+                        </p>
+                      </div>
+                      {!deleteStepOpen && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteStepOpen(true);
+                            setDeleteConfirmText('');
+                            setDeleteError(null);
+                          }}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-4 min-h-[42px] min-[800px]:min-h-[36px] text-xs font-semibold text-red-200 hover:bg-red-500/20 whitespace-nowrap shrink-0 active:scale-[0.97] transition-all"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Delete account
+                        </button>
+                      )}
+                    </div>
+
+                    <div
+                      className="smooth-panel"
+                      data-open={deleteStepOpen ? 'true' : 'false'}
+                      aria-hidden={!deleteStepOpen}
+                    >
+                      <div className="smooth-panel-inner">
+                        {deleteStepOpen && (
+                          <div className="space-y-3 pt-4 border-t border-red-500/20">
+                            <p className="text-xs text-red-200">
+                              Type <strong className="font-mono">DELETE</strong> below to permanently erase your account right now.
+                            </p>
+                            <input
+                              type="text"
+                              value={deleteConfirmText}
+                              onChange={(e) => setDeleteConfirmText(e.target.value)}
+                              placeholder="Type DELETE to confirm"
+                              autoComplete="off"
+                              className="w-full rounded-lg bg-[#08101e] border border-red-500/40 px-3 py-2 text-base min-[800px]:text-sm text-white placeholder:text-slate-500 focus:border-red-400 focus:outline-none min-h-[44px] min-[800px]:min-h-[38px]"
+                            />
+                            {deleteError && (
+                              <div role="alert" className="session-row-enter text-xs text-red-300">
+                                {deleteError}
+                              </div>
+                            )}
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                disabled={deleteBusy}
+                                onClick={() => {
+                                  setDeleteStepOpen(false);
+                                  setDeleteConfirmText('');
+                                  setDeleteError(null);
+                                }}
+                                className="rounded-lg border border-slate-700 px-3.5 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-medium text-slate-300 hover:bg-slate-800 disabled:opacity-50 active:scale-[0.97] transition-all"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  deleteBusy || deleteConfirmText.trim().toUpperCase() !== 'DELETE'
+                                }
+                                onClick={() => void handleImmediateDelete()}
+                                className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-600 px-4 min-h-[40px] min-[800px]:min-h-[34px] text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.97] transition-all"
+                              >
+                                {deleteBusy ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : (
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                )}
+                                {deleteBusy ? 'Deleting…' : 'Delete immediately'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            )}
-          </div>
-
-          {/* Delete Account Danger Zone */}
-          <div className="rounded-xl border border-red-500/25 bg-red-500/5 p-4 space-y-3">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-semibold text-red-300">Delete account</h3>
-                <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-                  Immediately and permanently deletes your secfactor account, profile, secondary protection, sessions, and all synced 2FA tokens and passwords.
-                </p>
-              </div>
-              {!deleteStepOpen && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDeleteStepOpen(true);
-                    setDeleteConfirmText('');
-                    setDeleteError(null);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-500/20 whitespace-nowrap shrink-0 transition-colors"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Delete
-                </button>
               )}
             </div>
-
-            {deleteStepOpen && (
-              <div className="space-y-3 pt-2 border-t border-red-500/20">
-                <p className="text-xs text-red-200">
-                  This action cannot be undone. Type <strong className="font-mono">DELETE</strong> below to delete your account immediately.
-                </p>
-                <input
-                  type="text"
-                  value={deleteConfirmText}
-                  onChange={(e) => setDeleteConfirmText(e.target.value)}
-                  placeholder="Type DELETE to confirm"
-                  autoComplete="off"
-                  className="w-full rounded-lg bg-[#08101e] border border-red-500/40 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-red-400 focus:outline-none"
-                />
-                {deleteError && (
-                  <div role="alert" className="text-xs text-red-300">
-                    {deleteError}
-                  </div>
-                )}
-                <div className="flex items-center justify-end gap-2">
-                  <button
-                    type="button"
-                    disabled={deleteBusy}
-                    onClick={() => {
-                      setDeleteStepOpen(false);
-                      setDeleteConfirmText('');
-                      setDeleteError(null);
-                    }}
-                    className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 disabled:opacity-50"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    disabled={deleteBusy || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
-                    onClick={() => void handleImmediateDelete()}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    {deleteBusy ? 'Deleting…' : 'Delete immediately'}
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center justify-between gap-3 pt-1">
-            <button
-              type="button"
-              onClick={async () => {
-                resetAndClose();
-                await onSignOut();
-              }}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-800 px-3.5 py-2 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              Sign out
-            </button>
-            <button
-              type="button"
-              onClick={resetAndClose}
-              className="rounded-lg bg-slate-800 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700 transition-colors"
-            >
-              Done
-            </button>
           </div>
         </div>
       </div>
+
       <QrFullscreenOverlay
         open={totpQrFullscreen && Boolean(pendingTotpQrUrl)}
         dataUrl={pendingTotpQrUrl}
