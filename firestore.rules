@@ -40,6 +40,27 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidSecondaryPin(data) {
+      let hasHash = 'secondaryPinHash' in data;
+      let hasSalt = 'secondaryPinSalt' in data;
+      return (!hasHash && !hasSalt) || (
+        hasHash && hasSalt
+        && data.secondaryPinHash is string
+        && data.secondaryPinSalt is string
+        && (
+          (data.secondaryPinHash == '' && data.secondaryPinSalt == '')
+          || (
+            data.secondaryPinHash.size() >= 32
+            && data.secondaryPinHash.size() <= 128
+            && data.secondaryPinHash.matches('^[A-Za-z0-9+/=]+$')
+            && data.secondaryPinSalt.size() >= 16
+            && data.secondaryPinSalt.size() <= 64
+            && data.secondaryPinSalt.matches('^[A-Za-z0-9+/=]+$')
+          )
+        )
+      );
+    }
+
     function isValidUserProfile(data, userId) {
       return data.uid is string
         && data.uid == userId
@@ -53,6 +74,7 @@ service cloud.firestore {
         && data.displayName.size() <= 100
         && data.photoURL is string
         && data.photoURL.size() <= 500
+        && isValidSecondaryPin(data)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -115,8 +137,15 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && hasValidTokenEmail(incoming().email)
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'email', 'updatedAt']);
+        && (
+          // Action: Sync profile metadata
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'email', 'updatedAt'])
+            && hasValidTokenEmail(incoming().email)
+          )
+          // Action: Set, change, or remove secondary protection password hash
+          || incoming().diff(existing()).affectedKeys().hasOnly(['secondaryPinHash', 'secondaryPinSalt', 'updatedAt'])
+        );
 
       allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
 

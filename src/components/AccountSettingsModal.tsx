@@ -1,13 +1,38 @@
 import { linkWithPopup, unlink, type User } from 'firebase/auth';
-import { Check, Copy, Link2, LogOut, ShieldCheck, Unlink, X } from 'lucide-react';
-import { useState } from 'react';
+import {
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Link2,
+  Lock,
+  LogOut,
+  ShieldCheck,
+  Trash2,
+  Unlink,
+  X,
+} from 'lucide-react';
+import { useState, type FormEvent } from 'react';
 import { auth, githubProvider, googleProvider } from '../lib/firebase';
+import {
+  SECONDARY_PIN_MAX,
+  SECONDARY_PIN_MIN,
+  validateSecondaryPin,
+  verifySecondaryPin,
+} from '../lib/secondaryPassword';
 
 interface AccountSettingsModalProps {
   open: boolean;
   user: User | null;
+  secondaryPinHash: string;
+  secondaryPinSalt: string;
   onClose: () => void;
   onUserUpdated: () => void;
+  onSaveSecondaryPin: (newPin: string) => Promise<void>;
+  onRemoveSecondaryPin: () => Promise<void>;
+  onLockVault: () => void;
+  onDeleteAccount: () => Promise<void>;
   onSignOut: () => Promise<void>;
 }
 
@@ -19,8 +44,14 @@ const PROVIDERS = [
 export function AccountSettingsModal({
   open,
   user,
+  secondaryPinHash,
+  secondaryPinSalt,
   onClose,
   onUserUpdated,
+  onSaveSecondaryPin,
+  onRemoveSecondaryPin,
+  onLockVault,
+  onDeleteAccount,
   onSignOut,
 }: AccountSettingsModalProps) {
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
@@ -28,12 +59,42 @@ export function AccountSettingsModal({
   const [notice, setNotice] = useState<string | null>(null);
   const [copiedUid, setCopiedUid] = useState(false);
 
+  // Secondary password state
+  const [currentPin, setCurrentPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [showPins, setShowPins] = useState(false);
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinNotice, setPinNotice] = useState<string | null>(null);
+
+  // Delete account state
+  const [deleteStepOpen, setDeleteStepOpen] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
   if (!open || !user) return null;
 
+  const hasSecondaryPin = Boolean(secondaryPinHash && secondaryPinSalt);
   const linkedProviders = new Map(
     user.providerData.map((info) => [info.providerId, info])
   );
   const linkedCount = PROVIDERS.filter((p) => linkedProviders.has(p.id)).length;
+
+  const resetAndClose = () => {
+    setDeleteStepOpen(false);
+    setDeleteConfirmText('');
+    setDeleteError(null);
+    setCurrentPin('');
+    setNewPin('');
+    setConfirmPin('');
+    setPinError(null);
+    setPinNotice(null);
+    setError(null);
+    setNotice(null);
+    onClose();
+  };
 
   const handleLink = async (providerKey: 'google' | 'github', label: string) => {
     const current = auth.currentUser;
@@ -112,6 +173,109 @@ export function AccountSettingsModal({
     }
   };
 
+  const handleSavePinSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setPinError(null);
+    setPinNotice(null);
+
+    if (hasSecondaryPin) {
+      if (!currentPin) {
+        setPinError('Enter your current secondary password first.');
+        return;
+      }
+      setPinBusy(true);
+      const validCurrent = await verifySecondaryPin(currentPin, secondaryPinHash, secondaryPinSalt);
+      if (!validCurrent) {
+        setPinBusy(false);
+        setPinError('Current secondary password is incorrect.');
+        return;
+      }
+    }
+
+    const validationError = validateSecondaryPin(newPin);
+    if (validationError) {
+      setPinBusy(false);
+      setPinError(validationError);
+      return;
+    }
+    if (newPin !== confirmPin) {
+      setPinBusy(false);
+      setPinError('New secondary passwords do not match.');
+      return;
+    }
+
+    setPinBusy(true);
+    try {
+      await onSaveSecondaryPin(newPin);
+      setCurrentPin('');
+      setNewPin('');
+      setConfirmPin('');
+      setPinNotice(
+        hasSecondaryPin
+          ? 'Secondary protection password updated.'
+          : 'Secondary protection password enabled. It will be required after future sign-ins.'
+      );
+    } catch (err) {
+      setPinError(err instanceof Error ? err.message : 'Could not save secondary password.');
+    } finally {
+      setPinBusy(false);
+    }
+  };
+
+  const handleRemovePin = async () => {
+    setPinError(null);
+    setPinNotice(null);
+    if (!currentPin) {
+      setPinError('Enter your current secondary password to remove it.');
+      return;
+    }
+    setPinBusy(true);
+    try {
+      const validCurrent = await verifySecondaryPin(currentPin, secondaryPinHash, secondaryPinSalt);
+      if (!validCurrent) {
+        setPinError('Current secondary password is incorrect.');
+        return;
+      }
+      await onRemoveSecondaryPin();
+      setCurrentPin('');
+      setNewPin('');
+      setConfirmPin('');
+      setPinNotice('Secondary protection password removed.');
+    } catch (err) {
+      setPinError(err instanceof Error ? err.message : 'Could not remove secondary password.');
+    } finally {
+      setPinBusy(false);
+    }
+  };
+
+  const handleImmediateDelete = async () => {
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+      setDeleteError('Type DELETE to confirm immediate account deletion.');
+      return;
+    }
+    setDeleteError(null);
+    setDeleteBusy(true);
+    try {
+      await onDeleteAccount();
+      resetAndClose();
+    } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      if (code === 'auth/popup-closed-by-user') {
+        setDeleteError('Re-authentication was canceled. Your account was not deleted.');
+      } else if (code === 'auth/popup-blocked') {
+        setDeleteError('Popup blocked during verification. Allow popups and try again.');
+      } else {
+        setDeleteError(
+          err instanceof Error
+            ? err.message
+            : 'Could not delete account right now. Please try again.'
+        );
+      }
+    } finally {
+      setDeleteBusy(false);
+    }
+  };
+
   const initial = (user.displayName || user.email || 'U').slice(0, 1).toUpperCase();
 
   return (
@@ -121,19 +285,19 @@ export function AccountSettingsModal({
       aria-modal="true"
       aria-labelledby="account-settings-title"
     >
-      <div className="w-full max-w-lg rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl my-auto">
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-slate-800">
+      <div className="w-full max-w-lg rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl my-auto max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-slate-800 shrink-0">
           <div>
             <h2 id="account-settings-title" className="text-lg font-semibold text-white">
-              Account
+              Account Center
             </h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              Manage your profile and linked sign-in providers.
+              Manage linked logins, secondary protection password, and account deletion.
             </p>
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={resetAndClose}
             className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
             aria-label="Close modal"
           >
@@ -141,7 +305,7 @@ export function AccountSettingsModal({
           </button>
         </div>
 
-        <div className="p-6 space-y-6">
+        <div className="p-6 space-y-6 overflow-y-auto">
           {/* Profile header */}
           <div className="flex items-center gap-4 pb-5 border-b border-slate-800/80">
             {user.photoURL ? (
@@ -211,7 +375,7 @@ export function AccountSettingsModal({
                 const canUnlink = isLinked && linkedCount > 1;
 
                 return (
-                  <div key={provider.id} className="py-4 flex items-center justify-between gap-4">
+                  <div key={provider.id} className="py-3.5 flex items-center justify-between gap-4">
                     <div className="flex items-center gap-3.5 min-w-0">
                       <div className="h-10 w-10 rounded-xl bg-[#08101e] border border-slate-800 flex items-center justify-center shrink-0">
                         {provider.key === 'google' ? (
@@ -269,11 +433,222 @@ export function AccountSettingsModal({
             </div>
           </div>
 
+          {/* Secondary Protection Password */}
+          <div className="space-y-3 pt-1">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <KeyRound className="h-4 w-4 text-cyan-400" />
+                  <h3 className="text-sm font-semibold text-white">Secondary protection password</h3>
+                </div>
+                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                  {hasSecondaryPin
+                    ? `Enabled. Required after signing in with Google or GitHub (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).`
+                    : `Optional numeric lock (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits) asked right after Google or GitHub sign-in.`}
+                </p>
+              </div>
+              {hasSecondaryPin && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    resetAndClose();
+                    onLockVault();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap shrink-0"
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  Lock now
+                </button>
+              )}
+            </div>
+
+            {pinError && (
+              <div
+                role="alert"
+                className="rounded-xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-300"
+              >
+                {pinError}
+              </div>
+            )}
+            {pinNotice && (
+              <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 shrink-0" />
+                <span>{pinNotice}</span>
+              </div>
+            )}
+
+            <form
+              onSubmit={(e) => void handleSavePinSubmit(e)}
+              className="rounded-xl bg-[#08101e] border border-slate-800 p-4 space-y-3"
+            >
+              {hasSecondaryPin && (
+                <div className="space-y-1">
+                  <label htmlFor="sec-pin-current" className="text-xs text-slate-300">
+                    Current secondary password
+                  </label>
+                  <input
+                    id="sec-pin-current"
+                    type={showPins ? 'text' : 'password'}
+                    inputMode="numeric"
+                    maxLength={SECONDARY_PIN_MAX}
+                    value={currentPin}
+                    onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))}
+                    placeholder="Enter current digits"
+                    className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <label htmlFor="sec-pin-new" className="text-slate-300">
+                    {hasSecondaryPin ? 'New password' : 'Password'} ({SECONDARY_PIN_MIN}–{SECONDARY_PIN_MAX} digits)
+                  </label>
+                  <span className="font-mono tabular-nums text-slate-500">
+                    {newPin.length}/{SECONDARY_PIN_MAX}
+                  </span>
+                </div>
+                <div className="relative">
+                  <input
+                    id="sec-pin-new"
+                    type={showPins ? 'text' : 'password'}
+                    inputMode="numeric"
+                    maxLength={SECONDARY_PIN_MAX}
+                    value={newPin}
+                    onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))}
+                    placeholder={`Digits only (min ${SECONDARY_PIN_MIN}, max ${SECONDARY_PIN_MAX})`}
+                    className="w-full rounded-lg bg-[#0e192d] border border-slate-700 pl-3 pr-9 py-2 text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPins((s) => !s)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
+                    aria-label={showPins ? 'Hide passwords' : 'Show passwords'}
+                  >
+                    {showPins ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <label htmlFor="sec-pin-confirm" className="text-xs text-slate-300">
+                  Confirm {hasSecondaryPin ? 'new password' : 'password'}
+                </label>
+                <input
+                  id="sec-pin-confirm"
+                  type={showPins ? 'text' : 'password'}
+                  inputMode="numeric"
+                  maxLength={SECONDARY_PIN_MAX}
+                  value={confirmPin}
+                  onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))}
+                  placeholder="Re-enter digits"
+                  className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                {hasSecondaryPin ? (
+                  <button
+                    type="button"
+                    disabled={pinBusy}
+                    onClick={() => void handleRemovePin()}
+                    className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-red-300 hover:border-red-500/40 disabled:opacity-50 transition-colors"
+                  >
+                    Remove password
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-slate-500">Stored as a salted PBKDF2-SHA256 hash.</span>
+                )}
+                <button
+                  type="submit"
+                  disabled={pinBusy}
+                  className="rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 transition-colors"
+                >
+                  {pinBusy
+                    ? 'Saving…'
+                    : hasSecondaryPin
+                      ? 'Update password'
+                      : 'Set password'}
+                </button>
+              </div>
+            </form>
+          </div>
+
+          {/* Delete Account Danger Zone */}
+          <div className="rounded-xl border border-red-500/25 bg-red-500/5 p-4 space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-red-300">Delete account</h3>
+                <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                  Immediately and permanently deletes your secfactor account, profile, secondary password, and all synced 2FA tokens.
+                </p>
+              </div>
+              {!deleteStepOpen && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDeleteStepOpen(true);
+                    setDeleteConfirmText('');
+                    setDeleteError(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/40 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-500/20 whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </button>
+              )}
+            </div>
+
+            {deleteStepOpen && (
+              <div className="space-y-3 pt-2 border-t border-red-500/20">
+                <p className="text-xs text-red-200">
+                  This action cannot be undone. Type <strong className="font-mono">DELETE</strong> below to delete your account immediately.
+                </p>
+                <input
+                  type="text"
+                  value={deleteConfirmText}
+                  onChange={(e) => setDeleteConfirmText(e.target.value)}
+                  placeholder="Type DELETE to confirm"
+                  autoComplete="off"
+                  className="w-full rounded-lg bg-[#08101e] border border-red-500/40 px-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-red-400 focus:outline-none"
+                />
+                {deleteError && (
+                  <div role="alert" className="text-xs text-red-300">
+                    {deleteError}
+                  </div>
+                )}
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    disabled={deleteBusy}
+                    onClick={() => {
+                      setDeleteStepOpen(false);
+                      setDeleteConfirmText('');
+                      setDeleteError(null);
+                    }}
+                    className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleteBusy || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+                    onClick={() => void handleImmediateDelete()}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    {deleteBusy ? 'Deleting…' : 'Delete immediately'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div className="flex items-center justify-between gap-3 pt-1">
             <button
               type="button"
               onClick={async () => {
-                onClose();
+                resetAndClose();
                 await onSignOut();
               }}
               className="inline-flex items-center gap-2 rounded-lg border border-slate-800 px-3.5 py-2 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800/70 transition-colors"
@@ -283,7 +658,7 @@ export function AccountSettingsModal({
             </button>
             <button
               type="button"
-              onClick={onClose}
+              onClick={resetAndClose}
               className="rounded-lg bg-slate-800 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-700 transition-colors"
             >
               Done

@@ -1345,11 +1345,13 @@
     <script type="module">
       import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js';
       import {
+        deleteUser,
         getAuth,
         GithubAuthProvider,
         GoogleAuthProvider,
         linkWithPopup,
         onAuthStateChanged,
+        reauthenticateWithPopup,
         signInWithPopup,
         signOut,
         unlink,
@@ -1360,6 +1362,7 @@
         doc,
         getDoc,
         getDocFromServer,
+        getDocs,
         getFirestore,
         limit,
         onSnapshot,
@@ -1690,6 +1693,58 @@
         return parsed.accounts;
       }
 
+      // Secondary protection password (6-100 digits, salted PBKDF2-SHA256)
+      const SECONDARY_PIN_MIN = 6;
+      const SECONDARY_PIN_MAX = 100;
+      const SECONDARY_PIN_ITERATIONS = 120000;
+      const SECONDARY_PIN_REGEX = /^\d+$/;
+
+      function validateSecondaryPin(pin) {
+        if (!pin) return `Enter a password between ${SECONDARY_PIN_MIN} and ${SECONDARY_PIN_MAX} digits.`;
+        if (!SECONDARY_PIN_REGEX.test(pin)) return 'Secondary password must contain digits only (0–9).';
+        if (pin.length < SECONDARY_PIN_MIN) return `Secondary password must be at least ${SECONDARY_PIN_MIN} digits.`;
+        if (pin.length > SECONDARY_PIN_MAX) return `Secondary password must be at most ${SECONDARY_PIN_MAX} digits.`;
+        return null;
+      }
+      async function derivePinBytes(pin, salt) {
+        const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
+        const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: SECONDARY_PIN_ITERATIONS, hash: 'SHA-256' }, base, 256);
+        return new Uint8Array(bits);
+      }
+      async function hashSecondaryPin(pin) {
+        const err = validateSecondaryPin(pin);
+        if (err) throw new Error(err);
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const derived = await derivePinBytes(pin, salt);
+        return { hash: bytesToB64(derived), salt: bytesToB64(salt) };
+      }
+      async function verifySecondaryPin(pin, storedHash, storedSalt) {
+        if (!storedHash || !storedSalt || !SECONDARY_PIN_REGEX.test(pin)) return false;
+        if (pin.length < SECONDARY_PIN_MIN || pin.length > SECONDARY_PIN_MAX) return false;
+        try {
+          const salt = b64ToBytes(storedSalt);
+          const expected = b64ToBytes(storedHash);
+          const actual = await derivePinBytes(pin, salt);
+          if (actual.length !== expected.length) return false;
+          let diff = 0;
+          for (let i = 0; i < actual.length; i++) diff |= actual[i] ^ expected[i];
+          return diff === 0;
+        } catch {
+          return false;
+        }
+      }
+      function getPinUnlockKey(uid) { return `secfactor_pin_unlocked_${uid}`; }
+      function isSessionUnlockedForPin(uid, hash) {
+        if (!hash) return true;
+        try { return sessionStorage.getItem(getPinUnlockKey(uid)) === hash; } catch { return false; }
+      }
+      function markSessionUnlockedForPin(uid, hash) {
+        try { sessionStorage.setItem(getPinUnlockKey(uid), hash); } catch { /* ignore */ }
+      }
+      function clearSessionUnlocked(uid) {
+        try { sessionStorage.removeItem(getPinUnlockKey(uid)); } catch { /* ignore */ }
+      }
+
       function downloadJson(obj, filename) {
         const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -1761,9 +1816,19 @@
         authReady: false,
         user: null,
         profileReady: false,
+        secondaryPinHash: '',
+        secondaryPinSalt: '',
+        vaultUnlocked: false,
+        deletingAccount: false,
+        pinUnlockAttempts: 0,
+        pinCooldownUntil: 0,
+        pinUnlockError: null,
+        pinUnlockBusy: false,
+        pinUnlockShow: false,
         signingIn: false,
         signingInProvider: null,
         authError: null,
+        authNotice: null,
         accounts: [],
         loadingAccounts: false,
         codes: {},
@@ -1776,7 +1841,7 @@
         drawerOpen: false,
         copiedId: null,
         toast: null,
-        modal: null, // { type: 'account'|'qr'|'backup'|'delete', ... }
+        modal: null, // { type: 'account'|'qr'|'backup'|'accountSettings'|'delete', ... }
       };
 
       function showToast(message, tone = 'success') {
@@ -1865,6 +1930,19 @@
 
       function updateLiveTimersOnly() {
         const now = Date.now();
+        const unlockBtn = document.getElementById('btn-pin-unlock');
+        if (unlockBtn && state.pinCooldownUntil > 0) {
+          const rem = Math.max(0, Math.ceil((state.pinCooldownUntil - now) / 1000));
+          if (rem > 0) {
+            unlockBtn.disabled = true;
+            unlockBtn.innerHTML = `${ICONS.lock}<span>Wait ${rem}s…</span>`;
+          } else {
+            state.pinCooldownUntil = 0;
+            const inp = document.getElementById('secondary-unlock-input');
+            unlockBtn.disabled = state.pinUnlockBusy || !inp || inp.value.length < SECONDARY_PIN_MIN;
+            unlockBtn.innerHTML = `${ICONS.lock}<span>Unlock Vault</span>`;
+          }
+        }
         const p30 = getProgress(30, now);
         const p60 = getProgress(60, now);
 
@@ -1984,6 +2062,7 @@
                         <span>${state.signingInProvider === 'github' ? 'Opening GitHub…' : 'Continue with GitHub'}</span>
                       </button>
                     </div>
+                    ${state.authNotice ? `<div class="alert success" role="status">${escapeHtml(state.authNotice)}</div>` : ''}
                     ${state.authError ? `<p class="error-inline" role="alert">${escapeHtml(state.authError)}</p>` : ''}
                     <p class="hero-note">Your 2FA vault is isolated to your verified account UID.</p>
                   </div>
@@ -2378,7 +2457,23 @@
         });
         const openAccountModal = () => {
           state.drawerOpen = false;
-          state.modal = { type: 'accountSettings', busy: null, error: null, notice: null };
+          state.modal = {
+            type: 'accountSettings',
+            busy: null,
+            error: null,
+            notice: null,
+            pinCurrent: '',
+            pinNew: '',
+            pinConfirm: '',
+            pinShow: false,
+            pinBusy: false,
+            pinError: null,
+            pinNotice: null,
+            deleteOpen: false,
+            deleteConfirm: '',
+            deleteBusy: false,
+            deleteError: null,
+          };
           render();
         };
         document.getElementById('btn-tool-account')?.addEventListener('click', openAccountModal);
@@ -2714,6 +2809,7 @@
 
         if (m.type === 'accountSettings') {
           const u = auth.currentUser || state.user;
+          const hasPin = Boolean(state.secondaryPinHash && state.secondaryPinSalt);
           const providerMap = new Map((u.providerData || []).map((p) => [p.providerId, p]));
           const providers = [
             { id: 'google.com', key: 'google', label: 'Google', icon: ICONS.google },
@@ -2723,15 +2819,15 @@
           const initial = (u.displayName || u.email || 'U').slice(0, 1).toUpperCase();
           return `
             <div class="modal-backdrop" id="modal-backdrop">
-              <div class="modal-panel" role="dialog" aria-modal="true">
-                <div class="modal-head">
+              <div class="modal-panel" role="dialog" aria-modal="true" style="max-height:90vh;display:flex;flex-direction:column">
+                <div class="modal-head" style="flex-shrink:0">
                   <div>
-                    <h2>Account</h2>
-                    <p>Manage your profile and linked sign-in providers.</p>
+                    <h2>Account Center</h2>
+                    <p>Manage linked logins, secondary protection password, and account deletion.</p>
                   </div>
                   <button class="icon-btn" id="modal-close" aria-label="Close">${ICONS.x}</button>
                 </div>
-                <div class="modal-body">
+                <div class="modal-body" style="overflow-y:auto">
                   <div style="display:flex;align-items:center;gap:14px;padding-bottom:16px;border-bottom:1px solid var(--border)">
                     ${u.photoURL
                       ? `<img src="${escapeHtml(u.photoURL)}" alt="Avatar" referrerpolicy="no-referrer" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:1px solid var(--border-strong);flex-shrink:0" />`
@@ -2775,6 +2871,73 @@
                         </div>
                       `;
                     }).join('')}
+                  </div>
+
+                  <!-- Secondary Protection Password -->
+                  <div style="display:flex;flex-direction:column;gap:10px;padding-top:4px">
+                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+                      <div>
+                        <div style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#fff"><span style="color:var(--cyan);display:inline-flex">${ICONS.lock}</span> Secondary protection password</div>
+                        <div style="font-size:12px;color:var(--text-muted);margin-top:3px;line-height:1.45">
+                          ${hasPin ? `Enabled. Required after signing in with Google or GitHub (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).` : `Optional numeric lock (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits) asked right after Google or GitHub sign-in.`}
+                        </div>
+                      </div>
+                      ${hasPin ? `<button type="button" class="btn btn-secondary" id="btn-lock-vault" style="font-size:12px;padding:6px 10px;flex-shrink:0">${ICONS.lock}<span>Lock now</span></button>` : ''}
+                    </div>
+
+                    ${m.pinError ? `<div class="alert error" role="alert">${escapeHtml(m.pinError)}</div>` : ''}
+                    ${m.pinNotice ? `<div class="alert success">${escapeHtml(m.pinNotice)}</div>` : ''}
+
+                    <form id="form-secondary-pin" style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px">
+                      ${hasPin ? `
+                        <div style="display:flex;flex-direction:column;gap:4px">
+                          <label for="sec-pin-current" style="font-size:12px;color:#cbd5e1">Current secondary password</label>
+                          <input class="input font-mono" id="sec-pin-current" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinCurrent || '')}" placeholder="Enter current digits" />
+                        </div>
+                      ` : ''}
+                      <div style="display:flex;flex-direction:column;gap:4px">
+                        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
+                          <label for="sec-pin-new" style="color:#cbd5e1">${hasPin ? 'New password' : 'Password'} (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits)</label>
+                          <span id="sec-pin-count" class="font-mono" style="color:var(--text-dim)">${(m.pinNew || '').length}/${SECONDARY_PIN_MAX}</span>
+                        </div>
+                        <div style="position:relative">
+                          <input class="input font-mono" id="sec-pin-new" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinNew || '')}" placeholder="Digits only (min ${SECONDARY_PIN_MIN}, max ${SECONDARY_PIN_MAX})" style="padding-right:38px" />
+                          <button type="button" id="btn-toggle-pin-show" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--text-muted);display:inline-flex" aria-label="Toggle visibility">${m.pinShow ? ICONS.eyeOff : ICONS.eye}</button>
+                        </div>
+                      </div>
+                      <div style="display:flex;flex-direction:column;gap:4px">
+                        <label for="sec-pin-confirm" style="font-size:12px;color:#cbd5e1">Confirm ${hasPin ? 'new password' : 'password'}</label>
+                        <input class="input font-mono" id="sec-pin-confirm" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinConfirm || '')}" placeholder="Re-enter digits" />
+                      </div>
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:2px">
+                        ${hasPin
+                          ? `<button type="button" class="btn btn-secondary" id="btn-remove-pin" style="font-size:12px;padding:7px 11px" ${m.pinBusy ? 'disabled' : ''}>Remove password</button>`
+                          : `<span style="font-size:11px;color:var(--text-dim)">Stored as a salted PBKDF2-SHA256 hash.</span>`}
+                        <button type="submit" class="btn btn-primary" style="font-size:12px;padding:7px 13px" ${m.pinBusy ? 'disabled' : ''}>${m.pinBusy ? 'Saving…' : (hasPin ? 'Update password' : 'Set password')}</button>
+                      </div>
+                    </form>
+                  </div>
+
+                  <!-- Delete Account Danger Zone -->
+                  <div style="border:1px solid rgba(239,68,68,0.28);background:rgba(239,68,68,0.05);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px">
+                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+                      <div>
+                        <div style="font-size:14px;font-weight:600;color:#fca5a5">Delete account</div>
+                        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;line-height:1.45">Immediately and permanently deletes your secfactor account, profile, secondary password, and all synced 2FA tokens.</div>
+                      </div>
+                      ${!m.deleteOpen ? `<button type="button" class="btn btn-danger" id="btn-open-del-account" style="font-size:12px;padding:7px 12px;flex-shrink:0">${ICONS.trash}<span>Delete</span></button>` : ''}
+                    </div>
+                    ${m.deleteOpen ? `
+                      <div style="border-top:1px solid rgba(239,68,68,0.22);padding-top:10px;display:flex;flex-direction:column;gap:8px">
+                        <div style="font-size:12px;color:#fecaca">This cannot be undone. Type <strong class="font-mono">DELETE</strong> below to delete your account immediately.</div>
+                        <input class="input" id="input-del-confirm" type="text" value="${escapeHtml(m.deleteConfirm || '')}" placeholder="Type DELETE to confirm" autocomplete="off" style="border-color:rgba(239,68,68,0.45)" />
+                        ${m.deleteError ? `<div role="alert" style="font-size:12px;color:#fca5a5">${escapeHtml(m.deleteError)}</div>` : ''}
+                        <div style="display:flex;justify-content:flex-end;gap:8px">
+                          <button type="button" class="btn btn-secondary" id="btn-cancel-del-account" style="font-size:12px;padding:7px 12px" ${m.deleteBusy ? 'disabled' : ''}>Cancel</button>
+                          <button type="button" class="btn btn-danger" id="btn-confirm-del-account" style="font-size:12px;padding:7px 12px" ${m.deleteBusy || (m.deleteConfirm || '').trim().toUpperCase() !== 'DELETE' ? 'disabled' : ''}>${ICONS.trash}<span>${m.deleteBusy ? 'Deleting…' : 'Delete immediately'}</span></button>
+                        </div>
+                      </div>
+                    ` : ''}
                   </div>
 
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
@@ -3192,6 +3355,105 @@
               m.busy = null; render();
             });
           });
+
+          // Secondary protection password handlers
+          const syncDigits = (el, key, countEl) => {
+            if (!el) return;
+            el.addEventListener('input', () => {
+              const cleaned = el.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX);
+              if (el.value !== cleaned) el.value = cleaned;
+              m[key] = cleaned;
+              if (countEl) countEl.textContent = `${cleaned.length}/${SECONDARY_PIN_MAX}`;
+            });
+          };
+          syncDigits(document.getElementById('sec-pin-current'), 'pinCurrent', null);
+          syncDigits(document.getElementById('sec-pin-new'), 'pinNew', document.getElementById('sec-pin-count'));
+          syncDigits(document.getElementById('sec-pin-confirm'), 'pinConfirm', null);
+
+          document.getElementById('btn-toggle-pin-show')?.addEventListener('click', () => {
+            m.pinShow = !m.pinShow;
+            render();
+          });
+          document.getElementById('btn-lock-vault')?.addEventListener('click', () => {
+            closeModal();
+            handleLockVault();
+          });
+          document.getElementById('form-secondary-pin')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            m.pinError = null; m.pinNotice = null;
+            const hasPin = Boolean(state.secondaryPinHash && state.secondaryPinSalt);
+            if (hasPin) {
+              if (!m.pinCurrent) { m.pinError = 'Enter your current secondary password first.'; render(); return; }
+              m.pinBusy = true; render();
+              const ok = await verifySecondaryPin(m.pinCurrent, state.secondaryPinHash, state.secondaryPinSalt);
+              if (!ok) { m.pinBusy = false; m.pinError = 'Current secondary password is incorrect.'; render(); return; }
+            }
+            const errMsg = validateSecondaryPin(m.pinNew || '');
+            if (errMsg) { m.pinBusy = false; m.pinError = errMsg; render(); return; }
+            if (m.pinNew !== m.pinConfirm) { m.pinBusy = false; m.pinError = 'New secondary passwords do not match.'; render(); return; }
+            m.pinBusy = true; render();
+            try {
+              await saveSecondaryPin(m.pinNew);
+              m.pinCurrent = ''; m.pinNew = ''; m.pinConfirm = '';
+              m.pinNotice = hasPin ? 'Secondary protection password updated.' : 'Secondary protection password enabled. It will be required after future sign-ins.';
+            } catch (err) {
+              m.pinError = err instanceof Error ? err.message : 'Could not save secondary password.';
+            }
+            m.pinBusy = false; render();
+          });
+          document.getElementById('btn-remove-pin')?.addEventListener('click', async () => {
+            m.pinError = null; m.pinNotice = null;
+            if (!m.pinCurrent) { m.pinError = 'Enter your current secondary password to remove it.'; render(); return; }
+            m.pinBusy = true; render();
+            try {
+              const ok = await verifySecondaryPin(m.pinCurrent, state.secondaryPinHash, state.secondaryPinSalt);
+              if (!ok) { m.pinBusy = false; m.pinError = 'Current secondary password is incorrect.'; render(); return; }
+              await removeSecondaryPin();
+              m.pinCurrent = ''; m.pinNew = ''; m.pinConfirm = '';
+              m.pinNotice = 'Secondary protection password removed.';
+            } catch (err) {
+              m.pinError = err instanceof Error ? err.message : 'Could not remove secondary password.';
+            }
+            m.pinBusy = false; render();
+          });
+
+          // Immediate account deletion handlers
+          document.getElementById('btn-open-del-account')?.addEventListener('click', () => {
+            m.deleteOpen = true; m.deleteConfirm = ''; m.deleteError = null; render();
+          });
+          document.getElementById('btn-cancel-del-account')?.addEventListener('click', () => {
+            m.deleteOpen = false; m.deleteConfirm = ''; m.deleteError = null; render();
+          });
+          const delInput = document.getElementById('input-del-confirm');
+          if (delInput) {
+            delInput.addEventListener('input', () => {
+              m.deleteConfirm = delInput.value;
+              const confirmBtn = document.getElementById('btn-confirm-del-account');
+              if (confirmBtn) confirmBtn.disabled = m.deleteBusy || m.deleteConfirm.trim().toUpperCase() !== 'DELETE';
+            });
+          }
+          document.getElementById('btn-confirm-del-account')?.addEventListener('click', async () => {
+            if ((m.deleteConfirm || '').trim().toUpperCase() !== 'DELETE') {
+              m.deleteError = 'Type DELETE to confirm immediate account deletion.';
+              render();
+              return;
+            }
+            m.deleteError = null; m.deleteBusy = true; render();
+            try {
+              await deleteUserAccountImmediately();
+              closeModal();
+            } catch (err) {
+              const code = err?.code || '';
+              m.deleteError =
+                code === 'auth/popup-closed-by-user'
+                  ? 'Re-authentication was canceled. Your account was not deleted.'
+                  : code === 'auth/popup-blocked'
+                    ? 'Popup blocked during verification. Allow popups and try again.'
+                    : (err instanceof Error ? err.message : 'Could not delete account right now.');
+              m.deleteBusy = false;
+              render();
+            }
+          });
         }
 
         if (m.type === 'delete') {
@@ -3246,6 +3508,7 @@
       // --- Firebase Auth & Firestore Actions ---
       async function handleSignIn(providerKey = 'google') {
         state.authError = null;
+        state.authNotice = null;
         state.signingIn = true;
         state.signingInProvider = providerKey;
         render();
@@ -3277,10 +3540,104 @@
       }
 
       async function handleSignOut() {
+        if (state.user?.uid) clearSessionUnlocked(state.user.uid);
         if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
         await signOut(auth);
         state.filter = 'all';
         state.search = '';
+      }
+
+      async function saveSecondaryPin(newPin) {
+        const uid = auth?.currentUser?.uid;
+        if (!uid) throw new Error('Not signed in.');
+        const { hash, salt } = await hashSecondaryPin(newPin);
+        await updateDoc(doc(db, 'users', uid), {
+          secondaryPinHash: hash,
+          secondaryPinSalt: salt,
+          updatedAt: serverTimestamp(),
+        });
+        state.secondaryPinHash = hash;
+        state.secondaryPinSalt = salt;
+        markSessionUnlockedForPin(uid, hash);
+        state.vaultUnlocked = true;
+        showToast('Secondary password saved');
+      }
+
+      async function removeSecondaryPin() {
+        const uid = auth?.currentUser?.uid;
+        if (!uid) throw new Error('Not signed in.');
+        await updateDoc(doc(db, 'users', uid), {
+          secondaryPinHash: '',
+          secondaryPinSalt: '',
+          updatedAt: serverTimestamp(),
+        });
+        state.secondaryPinHash = '';
+        state.secondaryPinSalt = '';
+        clearSessionUnlocked(uid);
+        state.vaultUnlocked = true;
+        showToast('Secondary password removed', 'info');
+      }
+
+      function handleLockVault() {
+        const uid = auth?.currentUser?.uid;
+        if (!uid || !state.secondaryPinHash) return;
+        if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
+        clearSessionUnlocked(uid);
+        state.accounts = [];
+        state.codes = {};
+        state.vaultUnlocked = false;
+        state.pinUnlockError = null;
+        render();
+      }
+
+      async function deleteUserAccountImmediately() {
+        const cur = auth?.currentUser;
+        if (!cur) throw new Error('No active session.');
+        const targetUid = cur.uid;
+
+        const lastSignInMs = cur.metadata?.lastSignInTime ? Date.parse(cur.metadata.lastSignInTime) : 0;
+        const isFresh = lastSignInMs > 0 && Date.now() - lastSignInMs < 4 * 60 * 1000;
+        const reauthProvider = cur.providerData?.[0]?.providerId === 'github.com' ? githubProvider : googleProvider;
+
+        if (!isFresh) {
+          await reauthenticateWithPopup(cur, reauthProvider);
+        }
+
+        state.deletingAccount = true;
+        if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
+        try {
+          while (true) {
+            const q = query(collection(db, 'users', targetUid, 'accounts'), where('userId', '==', targetUid), limit(100));
+            const snap = await getDocs(q);
+            if (snap.empty) break;
+            const batch = writeBatch(db);
+            snap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
+            await batch.commit();
+          }
+
+          await deleteDoc(doc(db, 'users', targetUid));
+          clearSessionUnlocked(targetUid);
+
+          try {
+            await deleteUser(cur);
+          } catch (err) {
+            if (err?.code === 'auth/requires-recent-login') {
+              await reauthenticateWithPopup(cur, reauthProvider);
+              await deleteUser(cur);
+            } else {
+              throw err;
+            }
+          }
+
+          state.accounts = [];
+          state.codes = {};
+          state.filter = 'all';
+          state.search = '';
+          state.authError = null;
+          state.authNotice = 'Your account and all synced data have been permanently deleted.';
+        } finally {
+          state.deletingAccount = false;
+        }
       }
 
       async function ensureProfile(user) {
@@ -3291,6 +3648,8 @@
           const safeEmail = (user.email || '').trim().slice(0, LIMITS.EMAIL_MAX);
           const safeName = (user.displayName || (safeEmail ? safeEmail.split('@')[0] : '') || 'Account User').trim().slice(0, LIMITS.DISPLAY_NAME_MAX);
           const safePhoto = (user.photoURL || '').trim().slice(0, LIMITS.PHOTO_URL_MAX);
+          let nextHash = '';
+          let nextSalt = '';
           if (!snap.exists()) {
             await setDoc(userRef, {
               uid,
@@ -3302,15 +3661,26 @@
             });
           } else {
             const ex = snap.data();
+            nextHash = typeof ex.secondaryPinHash === 'string' ? ex.secondaryPinHash : '';
+            nextSalt = typeof ex.secondaryPinSalt === 'string' ? ex.secondaryPinSalt : '';
             if (ex.displayName !== safeName || ex.photoURL !== safePhoto || ex.email !== safeEmail) {
               await updateDoc(userRef, { email: safeEmail, displayName: safeName, photoURL: safePhoto, updatedAt: serverTimestamp() });
             }
           }
+          state.secondaryPinHash = nextHash;
+          state.secondaryPinSalt = nextSalt;
+          state.vaultUnlocked = !nextHash || !nextSalt || isSessionUnlockedForPin(uid, nextHash);
           state.profileReady = true;
-          attachAccountsListener(uid);
+          if (state.vaultUnlocked) {
+            attachAccountsListener(uid);
+          } else {
+            render();
+          }
         } catch (err) {
-          const wrapped = handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
-          showToast(wrapped.message, 'error');
+          if (!state.deletingAccount) {
+            const wrapped = handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+            showToast(wrapped.message, 'error');
+          }
         }
       }
 
@@ -3452,6 +3822,112 @@
         }
       }
 
+      function renderSecondaryLock() {
+        const u = state.user;
+        const initial = (u.displayName || u.email || 'U').slice(0, 1).toUpperCase();
+        const cooldownRem = Math.max(0, Math.ceil((state.pinCooldownUntil - Date.now()) / 1000));
+        appEl.innerHTML = `
+          <div class="boot-screen" style="padding:24px">
+            <div style="width:100%;max-width:420px;display:flex;flex-direction:column;gap:22px;align-items:center">
+              <div class="brand">
+                <div class="brand-icon">${brandImgHtml()}</div>
+                <span class="brand-wordmark"><span class="sec">sec</span><span class="factor">factor</span></span>
+              </div>
+              <div class="preview-card" style="width:100%;padding:28px;display:flex;flex-direction:column;gap:20px">
+                <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px">
+                  ${u.photoURL
+                    ? `<img src="${escapeHtml(u.photoURL)}" alt="Avatar" referrerpolicy="no-referrer" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:1px solid var(--border-strong)" />`
+                    : `<div class="avatar-fallback" style="width:56px;height:56px;font-size:20px">${escapeHtml(initial)}</div>`}
+                  <div>
+                    <h1 style="margin:0;font-size:18px;font-weight:600;color:#fff">Enter secondary password</h1>
+                    <p style="margin:4px 0 0;font-size:12px;color:var(--text-muted)">${escapeHtml(u.email || u.displayName || 'Protected secfactor vault')}</p>
+                  </div>
+                </div>
+                <form id="form-unlock-vault" style="display:flex;flex-direction:column;gap:14px">
+                  <div style="display:flex;flex-direction:column;gap:6px">
+                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
+                      <label for="secondary-unlock-input" style="color:#cbd5e1;font-weight:500">Secondary password (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits)</label>
+                      <span id="unlock-pin-count" class="font-mono" style="color:var(--text-dim)">0/${SECONDARY_PIN_MAX}</span>
+                    </div>
+                    <div style="position:relative">
+                      <input class="input font-mono" id="secondary-unlock-input" type="${state.pinUnlockShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" placeholder="Enter digits…" autocomplete="current-password" autofocus style="padding:11px 38px 11px 14px;letter-spacing:0.08em" />
+                      <button type="button" id="btn-toggle-unlock-show" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--text-muted);display:inline-flex" aria-label="Toggle visibility">${state.pinUnlockShow ? ICONS.eyeOff : ICONS.eye}</button>
+                    </div>
+                  </div>
+                  ${state.pinUnlockError ? `<div class="alert error" role="alert">${escapeHtml(state.pinUnlockError)}</div>` : ''}
+                  <button type="submit" class="btn btn-primary" id="btn-pin-unlock" style="width:100%;justify-content:center;padding:12px" ${state.pinUnlockBusy || cooldownRem > 0 ? 'disabled' : ''}>
+                    ${ICONS.lock}<span>${cooldownRem > 0 ? `Wait ${cooldownRem}s…` : (state.pinUnlockBusy ? 'Verifying…' : 'Unlock Vault')}</span>
+                  </button>
+                </form>
+                <div style="padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:center">
+                  <button type="button" id="btn-unlock-signout" style="color:var(--text-muted);font-size:12px;display:inline-flex;align-items:center;gap:6px">${ICONS.logout}<span>Sign out and switch account</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+        attachIconFallbacks(appEl);
+
+        const inp = document.getElementById('secondary-unlock-input');
+        const cnt = document.getElementById('unlock-pin-count');
+        const btn = document.getElementById('btn-pin-unlock');
+        if (inp) {
+          inp.addEventListener('input', () => {
+            const cleaned = inp.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX);
+            if (inp.value !== cleaned) inp.value = cleaned;
+            if (cnt) cnt.textContent = `${cleaned.length}/${SECONDARY_PIN_MAX}`;
+            if (btn && state.pinCooldownUntil <= Date.now()) {
+              btn.disabled = state.pinUnlockBusy || cleaned.length < SECONDARY_PIN_MIN;
+            }
+          });
+        }
+        document.getElementById('btn-toggle-unlock-show')?.addEventListener('click', () => {
+          const val = inp?.value || '';
+          state.pinUnlockShow = !state.pinUnlockShow;
+          renderSecondaryLock();
+          const nextInp = document.getElementById('secondary-unlock-input');
+          if (nextInp) {
+            nextInp.value = val;
+            const c = document.getElementById('unlock-pin-count');
+            if (c) c.textContent = `${val.length}/${SECONDARY_PIN_MAX}`;
+            nextInp.focus();
+          }
+        });
+        document.getElementById('btn-unlock-signout')?.addEventListener('click', () => void handleSignOut());
+        document.getElementById('form-unlock-vault')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (state.pinUnlockBusy || state.pinCooldownUntil > Date.now()) return;
+          const val = (document.getElementById('secondary-unlock-input')?.value || '').trim();
+          const errMsg = validateSecondaryPin(val);
+          if (errMsg) { state.pinUnlockError = errMsg; renderSecondaryLock(); return; }
+          state.pinUnlockBusy = true;
+          state.pinUnlockError = null;
+          renderSecondaryLock();
+          const ok = await verifySecondaryPin(val, state.secondaryPinHash, state.secondaryPinSalt);
+          state.pinUnlockBusy = false;
+          if (ok) {
+            state.pinUnlockAttempts = 0;
+            state.pinCooldownUntil = 0;
+            state.pinUnlockError = null;
+            markSessionUnlockedForPin(u.uid, state.secondaryPinHash);
+            state.vaultUnlocked = true;
+            attachAccountsListener(u.uid);
+            render();
+          } else {
+            state.pinUnlockAttempts += 1;
+            if (state.pinUnlockAttempts >= 5) {
+              state.pinCooldownUntil = Date.now() + 15000;
+              state.pinUnlockAttempts = 0;
+              state.pinUnlockError = 'Too many incorrect attempts. Try again in 15s.';
+            } else {
+              const left = 5 - state.pinUnlockAttempts;
+              state.pinUnlockError = `Incorrect secondary password. ${left} attempt${left === 1 ? '' : 's'} left before cooldown.`;
+            }
+            renderSecondaryLock();
+          }
+        });
+      }
+
       function render() {
         if (state.bootError) {
           appEl.innerHTML = `
@@ -3477,8 +3953,24 @@
           attachIconFallbacks(appEl);
           return;
         }
-        if (!state.user) renderSignIn();
-        else renderWorkspace();
+        if (!state.user) {
+          renderSignIn();
+        } else if (!state.profileReady) {
+          appEl.innerHTML = `
+            <div class="boot-screen">
+              <div class="brand">
+                <div class="brand-icon">${brandImgHtml()}</div>
+                <span class="brand-wordmark"><span class="sec">sec</span><span class="factor">factor</span></span>
+              </div>
+              <div class="boot-text">Checking vault protection…</div>
+            </div>
+          `;
+          attachIconFallbacks(appEl);
+        } else if (state.secondaryPinHash && state.secondaryPinSalt && !state.vaultUnlocked) {
+          renderSecondaryLock();
+        } else {
+          renderWorkspace();
+        }
       }
 
       // Keyboard shortcut: '/' focuses search
@@ -3522,11 +4014,17 @@
           onAuthStateChanged(auth, (nextUser) => {
             state.user = nextUser;
             state.authReady = true;
+            state.profileReady = false;
+            state.secondaryPinHash = '';
+            state.secondaryPinSalt = '';
+            state.vaultUnlocked = false;
+            state.pinUnlockError = null;
+            state.pinUnlockAttempts = 0;
+            state.pinCooldownUntil = 0;
             if (!nextUser) {
               if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
               state.accounts = [];
               state.codes = {};
-              state.profileReady = false;
               state.loadingAccounts = false;
               render();
             } else {

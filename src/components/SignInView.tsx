@@ -8,6 +8,7 @@ interface SignInViewProps {
   onSignIn: (provider: 'google' | 'github') => Promise<void>;
   signingInProvider: 'google' | 'github' | null;
   authError: string | null;
+  notice?: string | null;
 }
 
 const PREVIEW_ACCOUNTS = [
@@ -34,7 +35,7 @@ const PREVIEW_ACCOUNTS = [
   },
 ] as const;
 
-export function SignInView({ onSignIn, signingInProvider, authError }: SignInViewProps) {
+export function SignInView({ onSignIn, signingInProvider, authError, notice }: SignInViewProps) {
   const signingIn = signingInProvider !== null;
   const [now, setNow] = useState(() => Date.now());
   const [codes, setCodes] = useState<string[]>(['------', '------', '------']);
@@ -181,6 +182,15 @@ export function SignInView({ onSignIn, signingInProvider, authError }: SignInVie
                   {signingInProvider === 'github' ? 'Opening GitHub…' : 'Continue with GitHub'}
                 </button>
               </div>
+
+              {notice && (
+                <p
+                  role="status"
+                  className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-4 py-2.5 text-sm text-emerald-300"
+                >
+                  {notice}
+                </p>
+              )}
 
               {authError && (
                 <p role="alert" className="text-sm text-red-400">

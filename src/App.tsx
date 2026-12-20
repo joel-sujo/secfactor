@@ -1,9 +1,17 @@
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  deleteUser,
+  onAuthStateChanged,
+  reauthenticateWithPopup,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import {
   collection,
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   query,
@@ -58,7 +66,14 @@ import { BrandMark } from './components/BrandMark';
 import { DeleteModal } from './components/DeleteModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { QrExportModal } from './components/QrExportModal';
+import { SecondaryLockView } from './components/SecondaryLockView';
 import { SignInView } from './components/SignInView';
+import {
+  clearSessionUnlocked,
+  hashSecondaryPin,
+  isSessionUnlockedForPin,
+  markSessionUnlockedForPin,
+} from './lib/secondaryPassword';
 
 type FilterKey = 'all' | 'pinned' | (typeof DEFAULT_CATEGORIES)[number];
 
@@ -78,8 +93,12 @@ function SecfactorApp() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [profileReady, setProfileReady] = useState(false);
+  const [secondaryPinHash, setSecondaryPinHash] = useState('');
+  const [secondaryPinSalt, setSecondaryPinSalt] = useState('');
+  const [vaultUnlocked, setVaultUnlocked] = useState(false);
   const [signingInProvider, setSigningInProvider] = useState<'google' | 'github' | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
 
   const [accounts, setAccounts] = useState<TotpAccount[]>([]);
@@ -108,6 +127,7 @@ function SecfactorApp() {
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const deletingAccountRef = useRef(false);
 
   if (asyncError) {
     throw asyncError;
@@ -127,6 +147,9 @@ function SecfactorApp() {
       setUser(nextUser);
       setAvatarFailed(false);
       setProfileReady(false);
+      setSecondaryPinHash('');
+      setSecondaryPinSalt('');
+      setVaultUnlocked(false);
       setAuthReady(true);
       if (!nextUser) {
         setAccounts([]);
@@ -155,6 +178,8 @@ function SecfactorApp() {
         );
         const safePhoto = sanitizeUserField(user.photoURL || '', FIELD_LIMITS.PHOTO_URL_MAX);
 
+        let nextHash = '';
+        let nextSalt = '';
         if (!snap.exists()) {
           await setDoc(userRef, {
             uid,
@@ -166,6 +191,8 @@ function SecfactorApp() {
           });
         } else {
           const existing = snap.data();
+          nextHash = typeof existing.secondaryPinHash === 'string' ? existing.secondaryPinHash : '';
+          nextSalt = typeof existing.secondaryPinSalt === 'string' ? existing.secondaryPinSalt : '';
           if (
             existing.displayName !== safeName ||
             existing.photoURL !== safePhoto ||
@@ -179,9 +206,14 @@ function SecfactorApp() {
             });
           }
         }
-        if (!cancelled) setProfileReady(true);
-      } catch (err) {
         if (!cancelled) {
+          setSecondaryPinHash(nextHash);
+          setSecondaryPinSalt(nextSalt);
+          setVaultUnlocked(!nextHash || !nextSalt || isSessionUnlockedForPin(uid, nextHash));
+          setProfileReady(true);
+        }
+      } catch (err) {
+        if (!cancelled && !deletingAccountRef.current) {
           try {
             handleFirestoreError(err, OperationType.WRITE, path);
           } catch (wrapped) {
@@ -197,10 +229,10 @@ function SecfactorApp() {
     };
   }, [authReady, user]);
 
-  // Live Firestore subscription for user's TOTP accounts
+  // Live Firestore subscription for user's TOTP accounts (only after secondary password unlock)
   const uid = user?.uid;
   useEffect(() => {
-    if (!authReady || !uid || !profileReady) return;
+    if (!authReady || !uid || !profileReady || !vaultUnlocked || deletingAccountRef.current) return;
 
     setLoadingAccounts(true);
     const collectionPath = `users/${uid}/accounts`;
@@ -241,6 +273,7 @@ function SecfactorApp() {
       },
       (error) => {
         setLoadingAccounts(false);
+        if (deletingAccountRef.current) return;
         try {
           handleFirestoreError(error, OperationType.LIST, collectionPath);
         } catch (wrapped) {
@@ -250,7 +283,7 @@ function SecfactorApp() {
     );
 
     return unsubscribe;
-  }, [authReady, uid, profileReady]);
+  }, [authReady, uid, profileReady, vaultUnlocked]);
 
   // Smooth wall-clock ticker for countdown rings
   useEffect(() => {
@@ -322,6 +355,7 @@ function SecfactorApp() {
 
   const handleSignIn = async (providerKey: 'google' | 'github') => {
     setAuthError(null);
+    setAuthNotice(null);
     setSigningInProvider(providerKey);
     try {
       await signInWithPopup(auth, providerKey === 'github' ? githubProvider : googleProvider);
@@ -345,9 +379,109 @@ function SecfactorApp() {
   };
 
   const handleSignOut = async () => {
+    if (uid) clearSessionUnlocked(uid);
     await signOut(auth);
     setFilter('all');
     setSearchQuery('');
+  };
+
+  const handleSaveSecondaryPin = async (newPin: string) => {
+    if (!uid) throw new Error('Not signed in.');
+    const { hash, salt } = await hashSecondaryPin(newPin);
+    await updateDoc(doc(db, 'users', uid), {
+      secondaryPinHash: hash,
+      secondaryPinSalt: salt,
+      updatedAt: serverTimestamp(),
+    });
+    setSecondaryPinHash(hash);
+    setSecondaryPinSalt(salt);
+    markSessionUnlockedForPin(uid, hash);
+    setVaultUnlocked(true);
+    showToast('Secondary password saved');
+  };
+
+  const handleRemoveSecondaryPin = async () => {
+    if (!uid) throw new Error('Not signed in.');
+    await updateDoc(doc(db, 'users', uid), {
+      secondaryPinHash: '',
+      secondaryPinSalt: '',
+      updatedAt: serverTimestamp(),
+    });
+    setSecondaryPinHash('');
+    setSecondaryPinSalt('');
+    clearSessionUnlocked(uid);
+    setVaultUnlocked(true);
+    showToast('Secondary password removed', 'info');
+  };
+
+  const handleLockVault = () => {
+    if (!uid || !secondaryPinHash) return;
+    clearSessionUnlocked(uid);
+    setAccounts([]);
+    setCodes({});
+    setVaultUnlocked(false);
+  };
+
+  const handleDeleteAccount = async () => {
+    const current = auth.currentUser;
+    if (!current) throw new Error('No active session.');
+    const targetUid = current.uid;
+
+    // Re-authenticate before deleting any Firestore data if the session is older than 4 minutes
+    const lastSignInMs = current.metadata.lastSignInTime
+      ? Date.parse(current.metadata.lastSignInTime)
+      : 0;
+    const isFreshSession = lastSignInMs > 0 && Date.now() - lastSignInMs < 4 * 60 * 1000;
+    const primaryProviderId = current.providerData[0]?.providerId;
+    const reauthProvider =
+      primaryProviderId === 'github.com' ? githubProvider : googleProvider;
+
+    if (!isFreshSession) {
+      await reauthenticateWithPopup(current, reauthProvider);
+    }
+
+    deletingAccountRef.current = true;
+    try {
+      // Delete all accounts subcollection docs in batches of 100
+      while (true) {
+        const q = query(
+          collection(db, 'users', targetUid, 'accounts'),
+          where('userId', '==', targetUid),
+          limit(100)
+        );
+        const snap = await getDocs(q);
+        if (snap.empty) break;
+        const batch = writeBatch(db);
+        snap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
+        await batch.commit();
+      }
+
+      // Delete user profile document
+      await deleteDoc(doc(db, 'users', targetUid));
+      clearSessionUnlocked(targetUid);
+
+      // Immediately delete Firebase Auth user
+      try {
+        await deleteUser(current);
+      } catch (err) {
+        const code = (err as { code?: string })?.code || '';
+        if (code === 'auth/requires-recent-login') {
+          await reauthenticateWithPopup(current, reauthProvider);
+          await deleteUser(current);
+        } else {
+          throw err;
+        }
+      }
+
+      setAccounts([]);
+      setCodes({});
+      setFilter('all');
+      setSearchQuery('');
+      setAuthError(null);
+      setAuthNotice('Your account and all synced data have been permanently deleted.');
+    } finally {
+      deletingAccountRef.current = false;
+    }
   };
 
   const handleSaveAccount = async (rawInput: TotpAccountInput, existingId?: string) => {
@@ -539,6 +673,35 @@ function SecfactorApp() {
         onSignIn={handleSignIn}
         signingInProvider={signingInProvider}
         authError={authError}
+        notice={authNotice}
+      />
+    );
+  }
+
+  // Wait for profile check so we know if a secondary password is enabled
+  if (!profileReady) {
+    return (
+      <div className="min-h-screen bg-[#08101e] flex flex-col items-center justify-center gap-4">
+        <BrandMark size="md" />
+        <p className="text-xs text-slate-400">Checking vault protection…</p>
+      </div>
+    );
+  }
+
+  // Secondary protection password gate
+  if (secondaryPinHash && secondaryPinSalt && !vaultUnlocked) {
+    return (
+      <SecondaryLockView
+        displayName={user.displayName || ''}
+        email={user.email || ''}
+        photoURL={user.photoURL || ''}
+        pinHash={secondaryPinHash}
+        pinSalt={secondaryPinSalt}
+        onUnlock={() => {
+          markSessionUnlockedForPin(user.uid, secondaryPinHash);
+          setVaultUnlocked(true);
+        }}
+        onSignOut={handleSignOut}
       />
     );
   }
@@ -1023,8 +1186,14 @@ function SecfactorApp() {
       <AccountSettingsModal
         open={accountSettingsOpen}
         user={auth.currentUser || user}
+        secondaryPinHash={secondaryPinHash}
+        secondaryPinSalt={secondaryPinSalt}
         onClose={() => setAccountSettingsOpen(false)}
         onUserUpdated={() => setUserRefreshTick((t) => t + 1)}
+        onSaveSecondaryPin={handleSaveSecondaryPin}
+        onRemoveSecondaryPin={handleRemoveSecondaryPin}
+        onLockVault={handleLockVault}
+        onDeleteAccount={handleDeleteAccount}
         onSignOut={handleSignOut}
       />
 
