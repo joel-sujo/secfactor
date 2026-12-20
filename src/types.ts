@@ -11,6 +11,8 @@ export interface UserProfile {
   photoURL: string;
   secondaryPinHash?: string;
   secondaryPinSalt?: string;
+  secondaryTotpSecret?: string;
+  secondaryTotpEnabled?: boolean;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

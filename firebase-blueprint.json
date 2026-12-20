@@ -40,6 +40,16 @@
           "pattern": "^$|^[A-Za-z0-9+/=]{16,64}$",
           "description": "Optional base64 random salt paired with secondaryPinHash, or empty string when disabled."
         },
+        "secondaryTotpSecret": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^$|^[A-Z2-7=]{16,128}$",
+          "description": "Optional uppercase Base32 secret for the user's secondary 30s 6-digit TOTP protection code, or empty string when disabled."
+        },
+        "secondaryTotpEnabled": {
+          "type": "boolean",
+          "description": "Whether secondary 30s 6-digit TOTP protection is currently enabled."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

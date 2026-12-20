@@ -61,6 +61,25 @@ service cloud.firestore {
       );
     }
 
+    function isValidSecondaryTotp(data) {
+      let hasSecret = 'secondaryTotpSecret' in data;
+      let hasEnabled = 'secondaryTotpEnabled' in data;
+      return (!hasSecret && !hasEnabled) || (
+        hasSecret && hasEnabled
+        && data.secondaryTotpSecret is string
+        && data.secondaryTotpEnabled is bool
+        && (
+          (data.secondaryTotpEnabled == false && data.secondaryTotpSecret == '')
+          || (
+            data.secondaryTotpEnabled == true
+            && data.secondaryTotpSecret.size() >= 16
+            && data.secondaryTotpSecret.size() <= 128
+            && data.secondaryTotpSecret.matches('^[A-Z2-7=]+$')
+          )
+        )
+      );
+    }
+
     function isValidUserProfile(data, userId) {
       return data.uid is string
         && data.uid == userId
@@ -75,6 +94,7 @@ service cloud.firestore {
         && data.photoURL is string
         && data.photoURL.size() <= 500
         && isValidSecondaryPin(data)
+        && isValidSecondaryTotp(data)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -175,6 +195,8 @@ service cloud.firestore {
           )
           // Action: Set, change, or remove secondary protection password hash
           || incoming().diff(existing()).affectedKeys().hasOnly(['secondaryPinHash', 'secondaryPinSalt', 'updatedAt'])
+          // Action: Enable or disable secondary 30s 6-digit 2FA protection
+          || incoming().diff(existing()).affectedKeys().hasOnly(['secondaryTotpSecret', 'secondaryTotpEnabled', 'updatedAt'])
         );
 
       allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);

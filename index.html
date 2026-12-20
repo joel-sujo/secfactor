@@ -2148,16 +2148,49 @@
           return false;
         }
       }
-      function getPinUnlockKey(uid) { return `secfactor_pin_unlocked_${uid}`; }
-      function isSessionUnlockedForPin(uid, hash) {
-        if (!hash) return true;
-        try { return sessionStorage.getItem(getPinUnlockKey(uid)) === hash; } catch { return false; }
+      const SECONDARY_TOTP_DIGITS = 6;
+      const SECONDARY_TOTP_PERIOD = 30;
+      const SECONDARY_TOTP_REGEX = /^\d{6}$/;
+      function constantTimeEqStr(a, b) {
+        if (a.length !== b.length) return false;
+        let diff = 0;
+        for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+        return diff === 0;
       }
-      function markSessionUnlockedForPin(uid, hash) {
-        try { sessionStorage.setItem(getPinUnlockKey(uid), hash); } catch { /* ignore */ }
+      async function verifySecondaryTotpCode(secret, code, tsMs = Date.now()) {
+        const cleaned = String(code || '').trim();
+        if (!secret || !SECONDARY_TOTP_REGEX.test(cleaned)) return false;
+        try {
+          for (const offset of [0, -1, 1]) {
+            const candidate = await generateTotpCode(secret, 'SHA-1', 6, 30, tsMs + offset * SECONDARY_TOTP_PERIOD * 1000);
+            if (constantTimeEqStr(cleaned, candidate)) return true;
+          }
+          return false;
+        } catch {
+          return false;
+        }
+      }
+      async function computeSecondaryUnlockToken(uid, pinHash, pinSalt, totpSecret, totpEnabled) {
+        const hasPin = Boolean(pinHash && pinSalt);
+        const hasTotp = Boolean(totpEnabled && totpSecret);
+        if (!hasPin && !hasTotp) return '';
+        const payload = `secfactor_unlock_v2|${uid}|${hasPin ? pinHash : ''}|${hasTotp ? totpSecret : ''}`;
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
+        return bytesToB64(new Uint8Array(digest));
+      }
+      function getPinUnlockKey(uid) { return `secfactor_vault_unlocked_${uid}`; }
+      function isSessionUnlockedForToken(uid, token) {
+        if (!token) return true;
+        try { return sessionStorage.getItem(getPinUnlockKey(uid)) === token; } catch { return false; }
+      }
+      function markSessionUnlockedForToken(uid, token) {
+        try { sessionStorage.setItem(getPinUnlockKey(uid), token); } catch { /* ignore */ }
       }
       function clearSessionUnlocked(uid) {
-        try { sessionStorage.removeItem(getPinUnlockKey(uid)); } catch { /* ignore */ }
+        try {
+          sessionStorage.removeItem(getPinUnlockKey(uid));
+          sessionStorage.removeItem(`secfactor_pin_unlocked_${uid}`);
+        } catch { /* ignore */ }
       }
 
       function downloadJson(obj, filename) {
@@ -2234,6 +2267,9 @@
         profileReady: false,
         secondaryPinHash: '',
         secondaryPinSalt: '',
+        secondaryTotpSecret: '',
+        secondaryTotpEnabled: false,
+        unlockToken: '',
         vaultUnlocked: false,
         deletingAccount: false,
         pinUnlockAttempts: 0,
@@ -2359,13 +2395,23 @@
             unlockBtn.innerHTML = `${ICONS.lock}<span>Wait ${rem}s…</span>`;
           } else {
             state.pinCooldownUntil = 0;
+            const requirePin = Boolean(state.secondaryPinHash && state.secondaryPinSalt);
+            const requireTotp = Boolean(state.secondaryTotpEnabled && state.secondaryTotpSecret);
             const inp = document.getElementById('secondary-unlock-input');
-            unlockBtn.disabled = state.pinUnlockBusy || !inp || inp.value.length < SECONDARY_PIN_MIN;
+            const tInp = document.getElementById('secondary-totp-input');
+            const pinOk = !requirePin || Boolean(inp && inp.value.length >= SECONDARY_PIN_MIN);
+            const totpOk = !requireTotp || Boolean(tInp && tInp.value.length === SECONDARY_TOTP_DIGITS);
+            unlockBtn.disabled = state.pinUnlockBusy || !pinOk || !totpOk;
             unlockBtn.innerHTML = `${ICONS.lock}<span>Unlock Vault</span>`;
           }
         }
         const p30 = getProgress(30, now);
         const p60 = getProgress(60, now);
+
+        const secRingSlot = document.getElementById('secondary-totp-ring-slot');
+        if (secRingSlot) secRingSlot.innerHTML = ringHtml(p30.remainingInt, p30.fraction, 28, 2.5);
+        const acctRingSlot = document.getElementById('account-totp-ring-slot');
+        if (acctRingSlot) acctRingSlot.innerHTML = ringHtml(p30.remainingInt, p30.fraction, 26, 2.5);
 
         const globalSec = document.getElementById('global-sec');
         if (globalSec) globalSec.textContent = `${p30.remainingInt}s`;
@@ -3473,6 +3519,16 @@
         if (m.type === 'accountSettings') {
           const u = auth.currentUser || state.user;
           const hasPin = Boolean(state.secondaryPinHash && state.secondaryPinSalt);
+          const hasTotp = Boolean(state.secondaryTotpEnabled && state.secondaryTotpSecret);
+          const hasAnyProtection = hasPin || hasTotp;
+          const protectionMode = hasPin && hasTotp
+            ? 'Password + 2FA required'
+            : hasPin
+              ? 'Password only'
+              : hasTotp
+                ? '2FA code only'
+                : 'Not enabled';
+          const p30Now = getProgress(30, Date.now());
           const providerMap = new Map((u.providerData || []).map((p) => [p.providerId, p]));
           const providers = [
             { id: 'google.com', key: 'google', label: 'Google', icon: ICONS.google },
@@ -3482,11 +3538,11 @@
           const initial = (u.displayName || u.email || 'U').slice(0, 1).toUpperCase();
           return `
             <div class="modal-backdrop" id="modal-backdrop">
-              <div class="modal-panel" role="dialog" aria-modal="true" style="max-height:90vh;display:flex;flex-direction:column">
+              <div class="modal-panel" role="dialog" aria-modal="true" style="max-height:92dvh;display:flex;flex-direction:column">
                 <div class="modal-head" style="flex-shrink:0">
                   <div>
                     <h2>Account Center</h2>
-                    <p>Manage linked logins, secondary protection password, and account deletion.</p>
+                    <p>Manage linked logins, secondary protection, and account deletion.</p>
                   </div>
                   <button class="icon-btn" id="modal-close" aria-label="Close">${ICONS.x}</button>
                 </div>
@@ -3536,49 +3592,130 @@
                     }).join('')}
                   </div>
 
-                  <!-- Secondary Protection Password -->
-                  <div style="display:flex;flex-direction:column;gap:10px;padding-top:4px">
+                  <!-- Secondary Protection (Password, 2FA Code, or Both) -->
+                  <div style="display:flex;flex-direction:column;gap:14px;padding-top:4px">
                     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
                       <div>
-                        <div style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#fff"><span style="color:var(--cyan);display:inline-flex">${ICONS.lock}</span> Secondary protection password</div>
-                        <div style="font-size:12px;color:var(--text-muted);margin-top:3px;line-height:1.45">
-                          ${hasPin ? `Enabled. Required after signing in with Google or GitHub (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).` : `Optional numeric lock (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits) asked right after Google or GitHub sign-in.`}
-                        </div>
+                        <div style="font-size:14px;font-weight:600;color:#fff">Secondary protection</div>
+                        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;line-height:1.45">Add a secondary password, a 30s 6-digit 2FA code, or use both together after Google or GitHub sign-in.</div>
+                        <div style="font-size:12px;font-weight:500;margin-top:6px;color:${hasAnyProtection ? 'var(--cyan)' : 'var(--text-dim)'}">Active mode: ${escapeHtml(protectionMode)}</div>
                       </div>
-                      ${hasPin ? `<button type="button" class="btn btn-secondary" id="btn-lock-vault" style="font-size:12px;padding:6px 10px;flex-shrink:0">${ICONS.lock}<span>Lock now</span></button>` : ''}
+                      ${hasAnyProtection ? `<button type="button" class="btn btn-secondary" id="btn-lock-vault" style="font-size:12px;padding:7px 11px;flex-shrink:0">${ICONS.lock}<span>Lock now</span></button>` : ''}
                     </div>
 
-                    ${m.pinError ? `<div class="alert error" role="alert">${escapeHtml(m.pinError)}</div>` : ''}
-                    ${m.pinNotice ? `<div class="alert success">${escapeHtml(m.pinNotice)}</div>` : ''}
+                    <!-- Option A: Secondary Password -->
+                    <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px">
+                      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+                        <div>
+                          <div style="display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;color:#fff"><span style="color:var(--sky);display:inline-flex">${ICONS.key}</span> Secondary password</div>
+                          <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${hasPin ? `Enabled (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).` : `Numeric lock (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).`}</div>
+                        </div>
+                        <span style="font-size:12px;font-weight:500;color:${hasPin ? 'var(--emerald)' : 'var(--text-dim)'}">${hasPin ? 'On' : 'Off'}</span>
+                      </div>
 
-                    <form id="form-secondary-pin" style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px">
-                      ${hasPin ? `
+                      ${m.pinError ? `<div class="alert error" role="alert">${escapeHtml(m.pinError)}</div>` : ''}
+                      ${m.pinNotice ? `<div class="alert success">${escapeHtml(m.pinNotice)}</div>` : ''}
+
+                      <form id="form-secondary-pin" style="display:flex;flex-direction:column;gap:10px">
+                        ${hasPin ? `
+                          <div style="display:flex;flex-direction:column;gap:4px">
+                            <label for="sec-pin-current" style="font-size:12px;color:#cbd5e1">Current secondary password</label>
+                            <input class="input font-mono" id="sec-pin-current" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinCurrent || '')}" placeholder="Enter current digits" />
+                          </div>
+                        ` : ''}
                         <div style="display:flex;flex-direction:column;gap:4px">
-                          <label for="sec-pin-current" style="font-size:12px;color:#cbd5e1">Current secondary password</label>
-                          <input class="input font-mono" id="sec-pin-current" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinCurrent || '')}" placeholder="Enter current digits" />
+                          <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
+                            <label for="sec-pin-new" style="color:#cbd5e1">${hasPin ? 'New password' : 'Password'} (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits)</label>
+                            <span id="sec-pin-count" class="font-mono" style="color:var(--text-dim)">${(m.pinNew || '').length}/${SECONDARY_PIN_MAX}</span>
+                          </div>
+                          <div style="position:relative">
+                            <input class="input font-mono" id="sec-pin-new" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinNew || '')}" placeholder="Digits only (min ${SECONDARY_PIN_MIN}, max ${SECONDARY_PIN_MAX})" style="padding-right:42px" />
+                            <button type="button" id="btn-toggle-pin-show" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--text-muted);display:inline-flex;min-width:34px;min-height:34px;align-items:center;justify-content:center" aria-label="Toggle visibility">${m.pinShow ? ICONS.eyeOff : ICONS.eye}</button>
+                          </div>
+                        </div>
+                        <div style="display:flex;flex-direction:column;gap:4px">
+                          <label for="sec-pin-confirm" style="font-size:12px;color:#cbd5e1">Confirm ${hasPin ? 'new password' : 'password'}</label>
+                          <input class="input font-mono" id="sec-pin-confirm" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinConfirm || '')}" placeholder="Re-enter digits" />
+                        </div>
+                        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:2px">
+                          ${hasPin
+                            ? `<button type="button" class="btn btn-secondary" id="btn-remove-pin" style="font-size:12px;padding:7px 11px" ${m.pinBusy ? 'disabled' : ''}>Remove password</button>`
+                            : `<span style="font-size:11px;color:var(--text-dim)">Salted PBKDF2-SHA256 hash.</span>`}
+                          <button type="submit" class="btn btn-primary" style="font-size:12px;padding:7px 13px" ${m.pinBusy ? 'disabled' : ''}>${m.pinBusy ? 'Saving…' : (hasPin ? 'Update password' : 'Set password')}</button>
+                        </div>
+                      </form>
+                    </div>
+
+                    <!-- Option B: Secondary 2FA (30s · 6-digit TOTP) -->
+                    <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px">
+                      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px">
+                        <div>
+                          <div style="display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;color:#fff"><span style="color:var(--cyan);display:inline-flex">${ICONS.shield}</span> Secondary 2FA code</div>
+                          <div style="font-size:12px;color:var(--text-muted);margin-top:2px">${hasTotp ? 'Active · 30s 6-digit TOTP code required to unlock.' : 'Time-based 30s 6-digit code from any authenticator app.'}</div>
+                        </div>
+                        <span style="font-size:12px;font-weight:500;color:${hasTotp ? 'var(--emerald)' : 'var(--text-dim)'}">${hasTotp ? 'On' : 'Off'}</span>
+                      </div>
+
+                      ${m.totpError ? `<div class="alert error" role="alert">${escapeHtml(m.totpError)}</div>` : ''}
+                      ${m.totpNotice ? `<div class="alert success">${escapeHtml(m.totpNotice)}</div>` : ''}
+
+                      ${!hasTotp && !m.pendingTotpSecret ? `
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:2px">
+                          <span style="font-size:11px;color:var(--text-dim)">RFC 6238 · SHA-1 · 6 digits · 30s</span>
+                          <button type="button" class="btn btn-primary" id="btn-setup-sec-totp" style="font-size:12px;padding:7px 13px;background:var(--cyan)">Set up 2FA code</button>
                         </div>
                       ` : ''}
-                      <div style="display:flex;flex-direction:column;gap:4px">
-                        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
-                          <label for="sec-pin-new" style="color:#cbd5e1">${hasPin ? 'New password' : 'Password'} (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits)</label>
-                          <span id="sec-pin-count" class="font-mono" style="color:var(--text-dim)">${(m.pinNew || '').length}/${SECONDARY_PIN_MAX}</span>
+
+                      ${!hasTotp && m.pendingTotpSecret ? `
+                        <form id="form-enable-sec-totp" style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-direction:column;gap:12px">
+                          <div style="font-size:12px;color:#cbd5e1;line-height:1.45">1. Scan this QR code (or copy the key) into your authenticator app:</div>
+                          <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px">
+                            <div style="background:#fff;padding:10px;border-radius:12px;flex-shrink:0">
+                              ${m.pendingTotpQrUrl
+                                ? `<img src="${m.pendingTotpQrUrl}" alt="Secondary 2FA QR code" style="width:140px;height:140px;display:block" />`
+                                : `<div style="width:140px;height:140px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#475569">Generating…</div>`}
+                            </div>
+                            <div style="flex:1;min-width:190px;display:flex;flex-direction:column;gap:8px">
+                              <div style="font-size:11px;color:var(--text-muted)">Manual setup key (30s · 6 digits):</div>
+                              <div class="font-mono" style="background:var(--surface);border:1px solid var(--border-strong);border-radius:8px;padding:8px 10px;font-size:12px;color:#a5f3fc;word-break:break-all;line-height:1.5">${escapeHtml(formatSecretGrouped(m.pendingTotpSecret))}</div>
+                              <button type="button" class="btn btn-secondary" id="btn-copy-sec-totp-secret" style="font-size:12px;padding:7px 12px;align-self:flex-start">${m.totpCopied ? ICONS.check : ICONS.copy}<span>${m.totpCopied ? 'Copied key' : 'Copy key'}</span></button>
+                            </div>
+                          </div>
+                          <div style="display:flex;flex-direction:column;gap:6px">
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px">
+                              <label for="sec-totp-verify" style="color:#cbd5e1">2. Enter the 6-digit code to activate</label>
+                              <span id="account-totp-ring-slot">${ringHtml(p30Now.remainingInt, p30Now.fraction, 26, 2.5)}</span>
+                            </div>
+                            <input class="input font-mono" id="sec-totp-verify" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="${escapeHtml(m.totpVerifyCode || '')}" placeholder="000000" style="text-align:center;font-size:18px;font-weight:600;letter-spacing:0.35em;min-height:46px" />
+                          </div>
+                          <div style="display:flex;justify-content:flex-end;gap:8px">
+                            <button type="button" class="btn btn-secondary" id="btn-cancel-sec-totp" style="font-size:12px;padding:7px 12px" ${m.totpBusy ? 'disabled' : ''}>Cancel</button>
+                            <button type="submit" class="btn btn-primary" id="btn-submit-enable-totp" style="font-size:12px;padding:7px 13px;background:var(--cyan)" ${m.totpBusy || (m.totpVerifyCode || '').length !== 6 ? 'disabled' : ''}>${m.totpBusy ? 'Verifying…' : 'Enable 2FA'}</button>
+                          </div>
+                        </form>
+                      ` : ''}
+
+                      ${hasTotp && !m.totpDisableOpen ? `
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:2px">
+                          <span style="font-size:11px;color:var(--text-dim)">${hasPin ? 'Used together with your secondary password.' : 'Used alone to unlock your vault.'}</span>
+                          <button type="button" class="btn btn-secondary" id="btn-open-disable-totp" style="font-size:12px;padding:7px 12px">Disable 2FA</button>
                         </div>
-                        <div style="position:relative">
-                          <input class="input font-mono" id="sec-pin-new" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinNew || '')}" placeholder="Digits only (min ${SECONDARY_PIN_MIN}, max ${SECONDARY_PIN_MAX})" style="padding-right:38px" />
-                          <button type="button" id="btn-toggle-pin-show" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--text-muted);display:inline-flex" aria-label="Toggle visibility">${m.pinShow ? ICONS.eyeOff : ICONS.eye}</button>
-                        </div>
-                      </div>
-                      <div style="display:flex;flex-direction:column;gap:4px">
-                        <label for="sec-pin-confirm" style="font-size:12px;color:#cbd5e1">Confirm ${hasPin ? 'new password' : 'password'}</label>
-                        <input class="input font-mono" id="sec-pin-confirm" type="${m.pinShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(m.pinConfirm || '')}" placeholder="Re-enter digits" />
-                      </div>
-                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding-top:2px">
-                        ${hasPin
-                          ? `<button type="button" class="btn btn-secondary" id="btn-remove-pin" style="font-size:12px;padding:7px 11px" ${m.pinBusy ? 'disabled' : ''}>Remove password</button>`
-                          : `<span style="font-size:11px;color:var(--text-dim)">Stored as a salted PBKDF2-SHA256 hash.</span>`}
-                        <button type="submit" class="btn btn-primary" style="font-size:12px;padding:7px 13px" ${m.pinBusy ? 'disabled' : ''}>${m.pinBusy ? 'Saving…' : (hasPin ? 'Update password' : 'Set password')}</button>
-                      </div>
-                    </form>
+                      ` : ''}
+
+                      ${hasTotp && m.totpDisableOpen ? `
+                        <form id="form-disable-sec-totp" style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:10px">
+                          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px">
+                            <label for="sec-totp-disable" style="color:#cbd5e1">Enter current 6-digit code to disable 2FA</label>
+                            <span id="account-totp-ring-slot">${ringHtml(p30Now.remainingInt, p30Now.fraction, 26, 2.5)}</span>
+                          </div>
+                          <input class="input font-mono" id="sec-totp-disable" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" value="${escapeHtml(m.totpDisableCode || '')}" placeholder="000000" style="text-align:center;font-size:18px;font-weight:600;letter-spacing:0.35em;min-height:46px" />
+                          <div style="display:flex;justify-content:flex-end;gap:8px">
+                            <button type="button" class="btn btn-secondary" id="btn-cancel-disable-totp" style="font-size:12px;padding:7px 12px" ${m.totpBusy ? 'disabled' : ''}>Cancel</button>
+                            <button type="submit" class="btn btn-danger" id="btn-submit-disable-totp" style="font-size:12px;padding:7px 12px" ${m.totpBusy || (m.totpDisableCode || '').length !== 6 ? 'disabled' : ''}>${m.totpBusy ? 'Disabling…' : 'Confirm disable'}</button>
+                          </div>
+                        </form>
+                      ` : ''}
+                    </div>
                   </div>
 
                   <!-- Delete Account Danger Zone -->
@@ -3586,7 +3723,7 @@
                     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
                       <div>
                         <div style="font-size:14px;font-weight:600;color:#fca5a5">Delete account</div>
-                        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;line-height:1.45">Immediately and permanently deletes your secfactor account, profile, secondary password, and all synced 2FA tokens.</div>
+                        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;line-height:1.45">Immediately and permanently deletes your secfactor account, profile, secondary protection, and all synced 2FA tokens and passwords.</div>
                       </div>
                       ${!m.deleteOpen ? `<button type="button" class="btn btn-danger" id="btn-open-del-account" style="font-size:12px;padding:7px 12px;flex-shrink:0">${ICONS.trash}<span>Delete</span></button>` : ''}
                     </div>
@@ -4176,6 +4313,134 @@
             m.pinBusy = false; render();
           });
 
+          // Secondary 2FA TOTP setup & disable handlers
+          document.getElementById('btn-setup-sec-totp')?.addEventListener('click', async () => {
+            const secret = generateRandomBase32Secret(32);
+            m.totpError = null;
+            m.totpNotice = null;
+            m.totpDisableOpen = false;
+            m.totpDisableCode = '';
+            m.totpVerifyCode = '';
+            m.totpCopied = false;
+            m.pendingTotpSecret = secret;
+            m.pendingTotpQrUrl = '';
+            render();
+            try {
+              const u = auth.currentUser || state.user;
+              const uri = buildOtpAuthUri({
+                issuer: 'secfactor',
+                accountName: u.email || u.displayName || u.uid,
+                secret,
+                algorithm: 'SHA-1',
+                digits: 6,
+                period: 30,
+              });
+              const QRCode = (await import('https://esm.sh/qrcode@1.5.4')).default;
+              const url = await QRCode.toDataURL(uri, {
+                width: 220,
+                margin: 2,
+                color: { dark: '#08101e', light: '#ffffff' },
+              });
+              if (state.modal === m && m.pendingTotpSecret === secret) {
+                m.pendingTotpQrUrl = url;
+                render();
+              }
+            } catch {
+              // manual key fallback remains usable
+            }
+          });
+          document.getElementById('btn-cancel-sec-totp')?.addEventListener('click', () => {
+            m.pendingTotpSecret = ''; m.pendingTotpQrUrl = ''; m.totpVerifyCode = ''; m.totpError = null; render();
+          });
+          document.getElementById('btn-copy-sec-totp-secret')?.addEventListener('click', async () => {
+            if (!m.pendingTotpSecret) return;
+            try {
+              await navigator.clipboard.writeText(m.pendingTotpSecret);
+              if (navigator.vibrate) navigator.vibrate(10);
+              m.totpCopied = true;
+              render();
+              setTimeout(() => { if (state.modal === m) { m.totpCopied = false; render(); } }, 1600);
+            } catch { /* ignore */ }
+          });
+          const verifyInp = document.getElementById('sec-totp-verify');
+          if (verifyInp) {
+            verifyInp.addEventListener('input', () => {
+              const cleaned = verifyInp.value.replace(/\D/g, '').slice(0, 6);
+              if (verifyInp.value !== cleaned) verifyInp.value = cleaned;
+              m.totpVerifyCode = cleaned;
+              const btn = document.getElementById('btn-submit-enable-totp');
+              if (btn) btn.disabled = m.totpBusy || cleaned.length !== 6;
+            });
+          }
+          document.getElementById('form-enable-sec-totp')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            m.totpError = null; m.totpNotice = null;
+            const cleaned = (m.totpVerifyCode || '').trim();
+            if (!/^\d{6}$/.test(cleaned)) {
+              m.totpError = 'Enter the 6-digit code shown in your authenticator app.';
+              render(); return;
+            }
+            m.totpBusy = true; render();
+            try {
+              const ok = await verifySecondaryTotpCode(m.pendingTotpSecret, cleaned);
+              if (!ok) {
+                m.totpBusy = false;
+                m.totpError = 'Code does not match. Confirm the secret was added correctly and try again.';
+                render(); return;
+              }
+              await enableSecondaryTotp(m.pendingTotpSecret);
+              const hasPin = Boolean(state.secondaryPinHash && state.secondaryPinSalt);
+              m.pendingTotpSecret = ''; m.pendingTotpQrUrl = ''; m.totpVerifyCode = '';
+              m.totpNotice = hasPin
+                ? 'Secondary 2FA enabled. Both password and 2FA code are now required after sign-in.'
+                : 'Secondary 2FA enabled. A 6-digit code is now required after sign-in.';
+            } catch (err) {
+              m.totpError = err instanceof Error ? err.message : 'Could not enable secondary 2FA.';
+            }
+            m.totpBusy = false; render();
+          });
+          document.getElementById('btn-open-disable-totp')?.addEventListener('click', () => {
+            m.totpDisableOpen = true; m.totpDisableCode = ''; m.totpError = null; m.totpNotice = null; render();
+          });
+          document.getElementById('btn-cancel-disable-totp')?.addEventListener('click', () => {
+            m.totpDisableOpen = false; m.totpDisableCode = ''; m.totpError = null; render();
+          });
+          const disableInp = document.getElementById('sec-totp-disable');
+          if (disableInp) {
+            disableInp.addEventListener('input', () => {
+              const cleaned = disableInp.value.replace(/\D/g, '').slice(0, 6);
+              if (disableInp.value !== cleaned) disableInp.value = cleaned;
+              m.totpDisableCode = cleaned;
+              const btn = document.getElementById('btn-submit-disable-totp');
+              if (btn) btn.disabled = m.totpBusy || cleaned.length !== 6;
+            });
+          }
+          document.getElementById('form-disable-sec-totp')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            m.totpError = null; m.totpNotice = null;
+            const cleaned = (m.totpDisableCode || '').trim();
+            if (!/^\d{6}$/.test(cleaned)) {
+              m.totpError = 'Enter the current 6-digit code from your authenticator app to disable 2FA.';
+              render(); return;
+            }
+            m.totpBusy = true; render();
+            try {
+              const ok = await verifySecondaryTotpCode(state.secondaryTotpSecret, cleaned);
+              if (!ok) {
+                m.totpBusy = false;
+                m.totpError = 'Invalid 6-digit code. Secondary 2FA was not disabled.';
+                render(); return;
+              }
+              await disableSecondaryTotp();
+              const hasPin = Boolean(state.secondaryPinHash && state.secondaryPinSalt);
+              m.totpDisableOpen = false; m.totpDisableCode = '';
+              m.totpNotice = hasPin ? 'Secondary 2FA disabled. Your secondary password remains active.' : 'Secondary 2FA disabled.';
+            } catch (err) {
+              m.totpError = err instanceof Error ? err.message : 'Could not disable secondary 2FA.';
+            }
+            m.totpBusy = false; render();
+          });
+
           // Immediate account deletion handlers
           document.getElementById('btn-open-del-account')?.addEventListener('click', () => {
             m.deleteOpen = true; m.deleteConfirm = ''; m.deleteError = null; render();
@@ -4387,9 +4652,11 @@
           secondaryPinSalt: salt,
           updatedAt: serverTimestamp(),
         });
+        const nextToken = await computeSecondaryUnlockToken(uid, hash, salt, state.secondaryTotpSecret, state.secondaryTotpEnabled);
         state.secondaryPinHash = hash;
         state.secondaryPinSalt = salt;
-        markSessionUnlockedForPin(uid, hash);
+        state.unlockToken = nextToken;
+        if (nextToken) markSessionUnlockedForToken(uid, nextToken);
         state.vaultUnlocked = true;
         showToast('Secondary password saved');
       }
@@ -4402,16 +4669,55 @@
           secondaryPinSalt: '',
           updatedAt: serverTimestamp(),
         });
+        const nextToken = await computeSecondaryUnlockToken(uid, '', '', state.secondaryTotpSecret, state.secondaryTotpEnabled);
         state.secondaryPinHash = '';
         state.secondaryPinSalt = '';
-        clearSessionUnlocked(uid);
+        state.unlockToken = nextToken;
+        if (nextToken) markSessionUnlockedForToken(uid, nextToken);
+        else clearSessionUnlocked(uid);
         state.vaultUnlocked = true;
         showToast('Secondary password removed', 'info');
       }
 
+      async function enableSecondaryTotp(secret) {
+        const uid = auth?.currentUser?.uid;
+        if (!uid) throw new Error('Not signed in.');
+        await updateDoc(doc(db, 'users', uid), {
+          secondaryTotpSecret: secret,
+          secondaryTotpEnabled: true,
+          updatedAt: serverTimestamp(),
+        });
+        const nextToken = await computeSecondaryUnlockToken(uid, state.secondaryPinHash, state.secondaryPinSalt, secret, true);
+        state.secondaryTotpSecret = secret;
+        state.secondaryTotpEnabled = true;
+        state.unlockToken = nextToken;
+        if (nextToken) markSessionUnlockedForToken(uid, nextToken);
+        state.vaultUnlocked = true;
+        showToast('Secondary 2FA enabled');
+      }
+
+      async function disableSecondaryTotp() {
+        const uid = auth?.currentUser?.uid;
+        if (!uid) throw new Error('Not signed in.');
+        await updateDoc(doc(db, 'users', uid), {
+          secondaryTotpSecret: '',
+          secondaryTotpEnabled: false,
+          updatedAt: serverTimestamp(),
+        });
+        const nextToken = await computeSecondaryUnlockToken(uid, state.secondaryPinHash, state.secondaryPinSalt, '', false);
+        state.secondaryTotpSecret = '';
+        state.secondaryTotpEnabled = false;
+        state.unlockToken = nextToken;
+        if (nextToken) markSessionUnlockedForToken(uid, nextToken);
+        else clearSessionUnlocked(uid);
+        state.vaultUnlocked = true;
+        showToast('Secondary 2FA disabled', 'info');
+      }
+
       function handleLockVault() {
         const uid = auth?.currentUser?.uid;
-        if (!uid || !state.secondaryPinHash) return;
+        const hasProtection = Boolean(state.secondaryPinHash && state.secondaryPinSalt) || Boolean(state.secondaryTotpEnabled && state.secondaryTotpSecret);
+        if (!uid || !hasProtection) return;
         if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
         if (unsubscribePasswords) { unsubscribePasswords(); unsubscribePasswords = null; }
         clearSessionUnlocked(uid);
@@ -4487,6 +4793,8 @@
           const safePhoto = (user.photoURL || '').trim().slice(0, LIMITS.PHOTO_URL_MAX);
           let nextHash = '';
           let nextSalt = '';
+          let nextTotpSecret = '';
+          let nextTotpEnabled = false;
           if (!snap.exists()) {
             await setDoc(userRef, {
               uid,
@@ -4500,13 +4808,19 @@
             const ex = snap.data();
             nextHash = typeof ex.secondaryPinHash === 'string' ? ex.secondaryPinHash : '';
             nextSalt = typeof ex.secondaryPinSalt === 'string' ? ex.secondaryPinSalt : '';
+            nextTotpSecret = typeof ex.secondaryTotpSecret === 'string' ? ex.secondaryTotpSecret : '';
+            nextTotpEnabled = Boolean(ex.secondaryTotpEnabled && nextTotpSecret);
             if (ex.displayName !== safeName || ex.photoURL !== safePhoto || ex.email !== safeEmail) {
               await updateDoc(userRef, { email: safeEmail, displayName: safeName, photoURL: safePhoto, updatedAt: serverTimestamp() });
             }
           }
+          const nextToken = await computeSecondaryUnlockToken(uid, nextHash, nextSalt, nextTotpSecret, nextTotpEnabled);
           state.secondaryPinHash = nextHash;
           state.secondaryPinSalt = nextSalt;
-          state.vaultUnlocked = !nextHash || !nextSalt || isSessionUnlockedForPin(uid, nextHash);
+          state.secondaryTotpSecret = nextTotpSecret;
+          state.secondaryTotpEnabled = nextTotpEnabled;
+          state.unlockToken = nextToken;
+          state.vaultUnlocked = !nextToken || isSessionUnlockedForToken(uid, nextToken);
           state.profileReady = true;
           if (state.vaultUnlocked) {
             attachAccountsListener(uid);
@@ -4775,8 +5089,16 @@
 
       function renderSecondaryLock() {
         const u = state.user;
+        const requirePin = Boolean(state.secondaryPinHash && state.secondaryPinSalt);
+        const requireTotp = Boolean(state.secondaryTotpEnabled && state.secondaryTotpSecret);
+        const requireBoth = requirePin && requireTotp;
         const initial = (u.displayName || u.email || 'U').slice(0, 1).toUpperCase();
         const cooldownRem = Math.max(0, Math.ceil((state.pinCooldownUntil - Date.now()) / 1000));
+        const p30Now = getProgress(30, Date.now());
+        const heading = requireBoth ? 'Unlock protected vault' : (requireTotp ? 'Enter 2FA code' : 'Enter secondary password');
+        const pinDraft = state.pinUnlockDraft || '';
+        const totpDraft = state.totpUnlockDraft || '';
+        const readyToSubmit = (!requirePin || pinDraft.length >= SECONDARY_PIN_MIN) && (!requireTotp || totpDraft.length === SECONDARY_TOTP_DIGITS);
         appEl.innerHTML = `
           <div class="boot-screen" style="padding:24px">
             <div style="width:100%;max-width:420px;display:flex;flex-direction:column;gap:22px;align-items:center">
@@ -4784,34 +5106,46 @@
                 <div class="brand-icon">${brandImgHtml()}</div>
                 <span class="brand-wordmark"><span class="sec">sec</span><span class="factor">factor</span></span>
               </div>
-              <div class="preview-card" style="width:100%;padding:28px;display:flex;flex-direction:column;gap:20px">
+              <div class="preview-card" style="width:100%;padding:26px;display:flex;flex-direction:column;gap:20px">
                 <div style="display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px">
                   ${u.photoURL
                     ? `<img src="${escapeHtml(u.photoURL)}" alt="Avatar" referrerpolicy="no-referrer" style="width:56px;height:56px;border-radius:50%;object-fit:cover;border:1px solid var(--border-strong)" />`
                     : `<div class="avatar-fallback" style="width:56px;height:56px;font-size:20px">${escapeHtml(initial)}</div>`}
                   <div>
-                    <h1 style="margin:0;font-size:18px;font-weight:600;color:#fff">Enter secondary password</h1>
+                    <h1 style="margin:0;font-size:18px;font-weight:600;color:#fff">${heading}</h1>
                     <p style="margin:4px 0 0;font-size:12px;color:var(--text-muted)">${escapeHtml(u.email || u.displayName || 'Protected secfactor vault')}</p>
+                    ${requireBoth ? `<p style="margin:6px 0 0;font-size:11px;color:#67e8f9">Both secondary password and 6-digit 2FA required</p>` : ''}
                   </div>
                 </div>
                 <form id="form-unlock-vault" style="display:flex;flex-direction:column;gap:14px">
-                  <div style="display:flex;flex-direction:column;gap:6px">
-                    <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
-                      <label for="secondary-unlock-input" style="color:#cbd5e1;font-weight:500">Secondary password (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits)</label>
-                      <span id="unlock-pin-count" class="font-mono" style="color:var(--text-dim)">0/${SECONDARY_PIN_MAX}</span>
+                  ${requirePin ? `
+                    <div style="display:flex;flex-direction:column;gap:6px">
+                      <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px">
+                        <label for="secondary-unlock-input" style="color:#cbd5e1;font-weight:500">Secondary password (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits)</label>
+                        <span id="unlock-pin-count" class="font-mono" style="color:var(--text-dim)">${pinDraft.length}/${SECONDARY_PIN_MAX}</span>
+                      </div>
+                      <div style="position:relative">
+                        <input class="input font-mono" id="secondary-unlock-input" type="${state.pinUnlockShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" value="${escapeHtml(pinDraft)}" placeholder="Enter digits…" autocomplete="current-password" autofocus style="padding:11px 42px 11px 14px;letter-spacing:0.08em;min-height:48px" />
+                        <button type="button" id="btn-toggle-unlock-show" style="position:absolute;right:8px;top:50%;transform:translateY(-50%);color:var(--text-muted);display:inline-flex;min-width:34px;min-height:34px;align-items:center;justify-content:center" aria-label="Toggle visibility">${state.pinUnlockShow ? ICONS.eyeOff : ICONS.eye}</button>
+                      </div>
                     </div>
-                    <div style="position:relative">
-                      <input class="input font-mono" id="secondary-unlock-input" type="${state.pinUnlockShow ? 'text' : 'password'}" inputmode="numeric" maxlength="${SECONDARY_PIN_MAX}" placeholder="Enter digits…" autocomplete="current-password" autofocus style="padding:11px 38px 11px 14px;letter-spacing:0.08em" />
-                      <button type="button" id="btn-toggle-unlock-show" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);color:var(--text-muted);display:inline-flex" aria-label="Toggle visibility">${state.pinUnlockShow ? ICONS.eyeOff : ICONS.eye}</button>
+                  ` : ''}
+                  ${requireTotp ? `
+                    <div style="display:flex;flex-direction:column;gap:6px">
+                      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px">
+                        <label for="secondary-totp-input" style="color:#cbd5e1;font-weight:500">2FA authenticator code (30s · 6 digits)</label>
+                        <span id="secondary-totp-ring-slot">${ringHtml(p30Now.remainingInt, p30Now.fraction, 28, 2.5)}</span>
+                      </div>
+                      <input class="input font-mono" id="secondary-totp-input" type="text" inputmode="numeric" maxlength="6" value="${escapeHtml(totpDraft)}" placeholder="000000" autocomplete="one-time-code" ${!requirePin ? 'autofocus' : ''} style="text-align:center;font-size:20px;font-weight:600;letter-spacing:0.4em;min-height:52px" />
                     </div>
-                  </div>
+                  ` : ''}
                   ${state.pinUnlockError ? `<div class="alert error" role="alert">${escapeHtml(state.pinUnlockError)}</div>` : ''}
-                  <button type="submit" class="btn btn-primary" id="btn-pin-unlock" style="width:100%;justify-content:center;padding:12px" ${state.pinUnlockBusy || cooldownRem > 0 ? 'disabled' : ''}>
+                  <button type="submit" class="btn btn-primary" id="btn-pin-unlock" style="width:100%;justify-content:center;min-height:48px" ${state.pinUnlockBusy || cooldownRem > 0 || !readyToSubmit ? 'disabled' : ''}>
                     ${ICONS.lock}<span>${cooldownRem > 0 ? `Wait ${cooldownRem}s…` : (state.pinUnlockBusy ? 'Verifying…' : 'Unlock Vault')}</span>
                   </button>
                 </form>
                 <div style="padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:center">
-                  <button type="button" id="btn-unlock-signout" style="color:var(--text-muted);font-size:12px;display:inline-flex;align-items:center;gap:6px">${ICONS.logout}<span>Sign out and switch account</span></button>
+                  <button type="button" id="btn-unlock-signout" style="color:var(--text-muted);font-size:12px;display:inline-flex;align-items:center;gap:6px;min-height:36px">${ICONS.logout}<span>Sign out and switch account</span></button>
                 </div>
               </div>
             </div>
@@ -4820,47 +5154,70 @@
         attachIconFallbacks(appEl);
 
         const inp = document.getElementById('secondary-unlock-input');
+        const tInp = document.getElementById('secondary-totp-input');
         const cnt = document.getElementById('unlock-pin-count');
         const btn = document.getElementById('btn-pin-unlock');
+        const syncReady = () => {
+          if (!btn || state.pinCooldownUntil > Date.now()) return;
+          const pOk = !requirePin || (state.pinUnlockDraft || '').length >= SECONDARY_PIN_MIN;
+          const tOk = !requireTotp || (state.totpUnlockDraft || '').length === SECONDARY_TOTP_DIGITS;
+          btn.disabled = state.pinUnlockBusy || !pOk || !tOk;
+        };
         if (inp) {
           inp.addEventListener('input', () => {
             const cleaned = inp.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX);
             if (inp.value !== cleaned) inp.value = cleaned;
+            state.pinUnlockDraft = cleaned;
             if (cnt) cnt.textContent = `${cleaned.length}/${SECONDARY_PIN_MAX}`;
-            if (btn && state.pinCooldownUntil <= Date.now()) {
-              btn.disabled = state.pinUnlockBusy || cleaned.length < SECONDARY_PIN_MIN;
-            }
+            syncReady();
+          });
+        }
+        if (tInp) {
+          tInp.addEventListener('input', () => {
+            const cleaned = tInp.value.replace(/\D/g, '').slice(0, SECONDARY_TOTP_DIGITS);
+            if (tInp.value !== cleaned) tInp.value = cleaned;
+            state.totpUnlockDraft = cleaned;
+            syncReady();
           });
         }
         document.getElementById('btn-toggle-unlock-show')?.addEventListener('click', () => {
-          const val = inp?.value || '';
           state.pinUnlockShow = !state.pinUnlockShow;
           renderSecondaryLock();
           const nextInp = document.getElementById('secondary-unlock-input');
-          if (nextInp) {
-            nextInp.value = val;
-            const c = document.getElementById('unlock-pin-count');
-            if (c) c.textContent = `${val.length}/${SECONDARY_PIN_MAX}`;
-            nextInp.focus();
-          }
+          if (nextInp) nextInp.focus();
         });
         document.getElementById('btn-unlock-signout')?.addEventListener('click', () => void handleSignOut());
         document.getElementById('form-unlock-vault')?.addEventListener('submit', async (e) => {
           e.preventDefault();
           if (state.pinUnlockBusy || state.pinCooldownUntil > Date.now()) return;
-          const val = (document.getElementById('secondary-unlock-input')?.value || '').trim();
-          const errMsg = validateSecondaryPin(val);
-          if (errMsg) { state.pinUnlockError = errMsg; renderSecondaryLock(); return; }
+          const pinVal = (document.getElementById('secondary-unlock-input')?.value || '').trim();
+          const totpVal = (document.getElementById('secondary-totp-input')?.value || '').trim();
+          state.pinUnlockDraft = pinVal;
+          state.totpUnlockDraft = totpVal;
+          if (requirePin) {
+            const errMsg = validateSecondaryPin(pinVal);
+            if (errMsg) { state.pinUnlockError = errMsg; renderSecondaryLock(); return; }
+          }
+          if (requireTotp && !/^\d{6}$/.test(totpVal)) {
+            state.pinUnlockError = 'Enter the 6-digit code from your authenticator app.';
+            renderSecondaryLock(); return;
+          }
           state.pinUnlockBusy = true;
           state.pinUnlockError = null;
           renderSecondaryLock();
-          const ok = await verifySecondaryPin(val, state.secondaryPinHash, state.secondaryPinSalt);
+          const [pinOk, totpOk] = await Promise.all([
+            requirePin ? verifySecondaryPin(pinVal, state.secondaryPinHash, state.secondaryPinSalt) : Promise.resolve(true),
+            requireTotp ? verifySecondaryTotpCode(state.secondaryTotpSecret, totpVal) : Promise.resolve(true),
+          ]);
           state.pinUnlockBusy = false;
-          if (ok) {
+          if (pinOk && totpOk) {
+            if (navigator.vibrate) navigator.vibrate(10);
             state.pinUnlockAttempts = 0;
             state.pinCooldownUntil = 0;
             state.pinUnlockError = null;
-            markSessionUnlockedForPin(u.uid, state.secondaryPinHash);
+            state.pinUnlockDraft = '';
+            state.totpUnlockDraft = '';
+            if (state.unlockToken) markSessionUnlockedForToken(u.uid, state.unlockToken);
             state.vaultUnlocked = true;
             attachAccountsListener(u.uid);
             attachPasswordsListener(u.uid);
@@ -4873,7 +5230,12 @@
               state.pinUnlockError = 'Too many incorrect attempts. Try again in 15s.';
             } else {
               const left = 5 - state.pinUnlockAttempts;
-              state.pinUnlockError = `Incorrect secondary password. ${left} attempt${left === 1 ? '' : 's'} left before cooldown.`;
+              const suffix = ` ${left} attempt${left === 1 ? '' : 's'} left before cooldown.`;
+              state.pinUnlockError = (!pinOk && !totpOk)
+                ? `Incorrect secondary password and 2FA code.${suffix}`
+                : !pinOk
+                  ? `Incorrect secondary password.${suffix}`
+                  : `Invalid 6-digit 2FA code. Check your authenticator app clock.${suffix}`;
             }
             renderSecondaryLock();
           }
@@ -4905,6 +5267,7 @@
           attachIconFallbacks(appEl);
           return;
         }
+        const needsSecondaryLock = (Boolean(state.secondaryPinHash && state.secondaryPinSalt) || Boolean(state.secondaryTotpEnabled && state.secondaryTotpSecret)) && !state.vaultUnlocked;
         if (!state.user) {
           renderSignIn();
         } else if (!state.profileReady) {
@@ -4918,7 +5281,7 @@
             </div>
           `;
           attachIconFallbacks(appEl);
-        } else if (state.secondaryPinHash && state.secondaryPinSalt && !state.vaultUnlocked) {
+        } else if (needsSecondaryLock) {
           renderSecondaryLock();
         } else {
           renderWorkspace();
@@ -4969,6 +5332,11 @@
             state.profileReady = false;
             state.secondaryPinHash = '';
             state.secondaryPinSalt = '';
+            state.secondaryTotpSecret = '';
+            state.secondaryTotpEnabled = false;
+            state.unlockToken = '';
+            state.pinUnlockDraft = '';
+            state.totpUnlockDraft = '';
             state.vaultUnlocked = false;
             state.pinUnlockError = null;
             state.pinUnlockAttempts = 0;

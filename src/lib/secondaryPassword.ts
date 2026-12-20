@@ -1,10 +1,15 @@
+import { generateTotpCode } from './totp';
+
 const PIN_ITERATIONS = 120000;
 const PIN_MIN_DIGITS = 6;
 const PIN_MAX_DIGITS = 100;
 const PIN_DIGIT_REGEX = /^\d+$/;
+const TOTP_CODE_REGEX = /^\d{6}$/;
 
 export const SECONDARY_PIN_MIN = PIN_MIN_DIGITS;
 export const SECONDARY_PIN_MAX = PIN_MAX_DIGITS;
+export const SECONDARY_TOTP_DIGITS = 6;
+export const SECONDARY_TOTP_PERIOD = 30;
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -88,22 +93,73 @@ export async function verifySecondaryPin(
   }
 }
 
-export function getSecondaryUnlockKey(uid: string): string {
-  return `secfactor_pin_unlocked_${uid}`;
+function constantTimeEqualString(a: string, b: string): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) {
+    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return diff === 0;
 }
 
-export function isSessionUnlockedForPin(uid: string, storedHash: string): boolean {
-  if (!storedHash) return true;
+export async function verifySecondaryTotpCode(
+  secret: string,
+  code: string,
+  timestampMs: number = Date.now()
+): Promise<boolean> {
+  const cleaned = code.trim();
+  if (!secret || !TOTP_CODE_REGEX.test(cleaned)) return false;
+  const periodMs = SECONDARY_TOTP_PERIOD * 1000;
   try {
-    return sessionStorage.getItem(getSecondaryUnlockKey(uid)) === storedHash;
+    for (const stepOffset of [0, -1, 1]) {
+      const candidate = await generateTotpCode(
+        secret,
+        'SHA-1',
+        6,
+        30,
+        timestampMs + stepOffset * periodMs
+      );
+      if (constantTimeEqualString(cleaned, candidate)) {
+        return true;
+      }
+    }
+    return false;
   } catch {
     return false;
   }
 }
 
-export function markSessionUnlockedForPin(uid: string, storedHash: string): void {
+export async function computeSecondaryUnlockToken(
+  uid: string,
+  pinHash: string,
+  pinSalt: string,
+  totpSecret: string,
+  totpEnabled: boolean
+): Promise<string> {
+  const hasPin = Boolean(pinHash && pinSalt);
+  const hasTotp = Boolean(totpEnabled && totpSecret);
+  if (!hasPin && !hasTotp) return '';
+  const payload = `secfactor_unlock_v2|${uid}|${hasPin ? pinHash : ''}|${hasTotp ? totpSecret : ''}`;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
+  return bytesToBase64(new Uint8Array(digest));
+}
+
+export function getSecondaryUnlockKey(uid: string): string {
+  return `secfactor_vault_unlocked_${uid}`;
+}
+
+export function isSessionUnlockedForToken(uid: string, token: string): boolean {
+  if (!token) return true;
   try {
-    sessionStorage.setItem(getSecondaryUnlockKey(uid), storedHash);
+    return sessionStorage.getItem(getSecondaryUnlockKey(uid)) === token;
+  } catch {
+    return false;
+  }
+}
+
+export function markSessionUnlockedForToken(uid: string, token: string): void {
+  try {
+    sessionStorage.setItem(getSecondaryUnlockKey(uid), token);
   } catch {
     // ignore storage restriction
   }
@@ -112,6 +168,7 @@ export function markSessionUnlockedForPin(uid: string, storedHash: string): void
 export function clearSessionUnlocked(uid: string): void {
   try {
     sessionStorage.removeItem(getSecondaryUnlockKey(uid));
+    sessionStorage.removeItem(`secfactor_pin_unlocked_${uid}`);
   } catch {
     // ignore storage restriction
   }

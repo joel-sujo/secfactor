@@ -76,9 +76,10 @@ import { SecondaryLockView } from './components/SecondaryLockView';
 import { SignInView } from './components/SignInView';
 import {
   clearSessionUnlocked,
+  computeSecondaryUnlockToken,
   hashSecondaryPin,
-  isSessionUnlockedForPin,
-  markSessionUnlockedForPin,
+  isSessionUnlockedForToken,
+  markSessionUnlockedForToken,
 } from './lib/secondaryPassword';
 
 type FilterKey = 'all' | 'pinned' | (typeof DEFAULT_CATEGORIES)[number];
@@ -108,6 +109,9 @@ function SecfactorApp() {
   const [profileReady, setProfileReady] = useState(false);
   const [secondaryPinHash, setSecondaryPinHash] = useState('');
   const [secondaryPinSalt, setSecondaryPinSalt] = useState('');
+  const [secondaryTotpSecret, setSecondaryTotpSecret] = useState('');
+  const [secondaryTotpEnabled, setSecondaryTotpEnabled] = useState(false);
+  const [unlockToken, setUnlockToken] = useState('');
   const [vaultUnlocked, setVaultUnlocked] = useState(false);
   const [signingInProvider, setSigningInProvider] = useState<'google' | 'github' | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -170,6 +174,9 @@ function SecfactorApp() {
       setProfileReady(false);
       setSecondaryPinHash('');
       setSecondaryPinSalt('');
+      setSecondaryTotpSecret('');
+      setSecondaryTotpEnabled(false);
+      setUnlockToken('');
       setVaultUnlocked(false);
       setAuthReady(true);
       if (!nextUser) {
@@ -203,6 +210,8 @@ function SecfactorApp() {
 
         let nextHash = '';
         let nextSalt = '';
+        let nextTotpSecret = '';
+        let nextTotpEnabled = false;
         if (!snap.exists()) {
           await setDoc(userRef, {
             uid,
@@ -216,6 +225,9 @@ function SecfactorApp() {
           const existing = snap.data();
           nextHash = typeof existing.secondaryPinHash === 'string' ? existing.secondaryPinHash : '';
           nextSalt = typeof existing.secondaryPinSalt === 'string' ? existing.secondaryPinSalt : '';
+          nextTotpSecret =
+            typeof existing.secondaryTotpSecret === 'string' ? existing.secondaryTotpSecret : '';
+          nextTotpEnabled = Boolean(existing.secondaryTotpEnabled && nextTotpSecret);
           if (
             existing.displayName !== safeName ||
             existing.photoURL !== safePhoto ||
@@ -229,10 +241,20 @@ function SecfactorApp() {
             });
           }
         }
+        const nextToken = await computeSecondaryUnlockToken(
+          uid,
+          nextHash,
+          nextSalt,
+          nextTotpSecret,
+          nextTotpEnabled
+        );
         if (!cancelled) {
           setSecondaryPinHash(nextHash);
           setSecondaryPinSalt(nextSalt);
-          setVaultUnlocked(!nextHash || !nextSalt || isSessionUnlockedForPin(uid, nextHash));
+          setSecondaryTotpSecret(nextTotpSecret);
+          setSecondaryTotpEnabled(nextTotpEnabled);
+          setUnlockToken(nextToken);
+          setVaultUnlocked(!nextToken || isSessionUnlockedForToken(uid, nextToken));
           setProfileReady(true);
         }
       } catch (err) {
@@ -471,9 +493,17 @@ function SecfactorApp() {
       secondaryPinSalt: salt,
       updatedAt: serverTimestamp(),
     });
+    const nextToken = await computeSecondaryUnlockToken(
+      uid,
+      hash,
+      salt,
+      secondaryTotpSecret,
+      secondaryTotpEnabled
+    );
     setSecondaryPinHash(hash);
     setSecondaryPinSalt(salt);
-    markSessionUnlockedForPin(uid, hash);
+    setUnlockToken(nextToken);
+    if (nextToken) markSessionUnlockedForToken(uid, nextToken);
     setVaultUnlocked(true);
     showToast('Secondary password saved');
   };
@@ -485,15 +515,78 @@ function SecfactorApp() {
       secondaryPinSalt: '',
       updatedAt: serverTimestamp(),
     });
+    const nextToken = await computeSecondaryUnlockToken(
+      uid,
+      '',
+      '',
+      secondaryTotpSecret,
+      secondaryTotpEnabled
+    );
     setSecondaryPinHash('');
     setSecondaryPinSalt('');
-    clearSessionUnlocked(uid);
+    setUnlockToken(nextToken);
+    if (nextToken) {
+      markSessionUnlockedForToken(uid, nextToken);
+    } else {
+      clearSessionUnlocked(uid);
+    }
     setVaultUnlocked(true);
     showToast('Secondary password removed', 'info');
   };
 
+  const handleEnableSecondaryTotp = async (secret: string) => {
+    if (!uid) throw new Error('Not signed in.');
+    await updateDoc(doc(db, 'users', uid), {
+      secondaryTotpSecret: secret,
+      secondaryTotpEnabled: true,
+      updatedAt: serverTimestamp(),
+    });
+    const nextToken = await computeSecondaryUnlockToken(
+      uid,
+      secondaryPinHash,
+      secondaryPinSalt,
+      secret,
+      true
+    );
+    setSecondaryTotpSecret(secret);
+    setSecondaryTotpEnabled(true);
+    setUnlockToken(nextToken);
+    if (nextToken) markSessionUnlockedForToken(uid, nextToken);
+    setVaultUnlocked(true);
+    showToast('Secondary 2FA enabled');
+  };
+
+  const handleDisableSecondaryTotp = async () => {
+    if (!uid) throw new Error('Not signed in.');
+    await updateDoc(doc(db, 'users', uid), {
+      secondaryTotpSecret: '',
+      secondaryTotpEnabled: false,
+      updatedAt: serverTimestamp(),
+    });
+    const nextToken = await computeSecondaryUnlockToken(
+      uid,
+      secondaryPinHash,
+      secondaryPinSalt,
+      '',
+      false
+    );
+    setSecondaryTotpSecret('');
+    setSecondaryTotpEnabled(false);
+    setUnlockToken(nextToken);
+    if (nextToken) {
+      markSessionUnlockedForToken(uid, nextToken);
+    } else {
+      clearSessionUnlocked(uid);
+    }
+    setVaultUnlocked(true);
+    showToast('Secondary 2FA disabled', 'info');
+  };
+
   const handleLockVault = () => {
-    if (!uid || !secondaryPinHash) return;
+    const hasProtection =
+      Boolean(secondaryPinHash && secondaryPinSalt) ||
+      Boolean(secondaryTotpEnabled && secondaryTotpSecret);
+    if (!uid || !hasProtection) return;
     clearSessionUnlocked(uid);
     setAccounts([]);
     setPasswords([]);
@@ -891,8 +984,12 @@ function SecfactorApp() {
     );
   }
 
-  // Secondary protection password gate
-  if (secondaryPinHash && secondaryPinSalt && !vaultUnlocked) {
+  // Secondary protection gate (password, 30s 6-digit 2FA, or both together)
+  const needsSecondaryLock =
+    (Boolean(secondaryPinHash && secondaryPinSalt) ||
+      Boolean(secondaryTotpEnabled && secondaryTotpSecret)) &&
+    !vaultUnlocked;
+  if (needsSecondaryLock) {
     return (
       <SecondaryLockView
         displayName={user.displayName || ''}
@@ -900,8 +997,10 @@ function SecfactorApp() {
         photoURL={user.photoURL || ''}
         pinHash={secondaryPinHash}
         pinSalt={secondaryPinSalt}
+        totpSecret={secondaryTotpSecret}
+        totpEnabled={secondaryTotpEnabled}
         onUnlock={() => {
-          markSessionUnlockedForPin(user.uid, secondaryPinHash);
+          if (unlockToken) markSessionUnlockedForToken(user.uid, unlockToken);
           setVaultUnlocked(true);
         }}
         onSignOut={handleSignOut}
@@ -1610,10 +1709,14 @@ function SecfactorApp() {
         user={auth.currentUser || user}
         secondaryPinHash={secondaryPinHash}
         secondaryPinSalt={secondaryPinSalt}
+        secondaryTotpSecret={secondaryTotpSecret}
+        secondaryTotpEnabled={secondaryTotpEnabled}
         onClose={() => setAccountSettingsOpen(false)}
         onUserUpdated={() => setUserRefreshTick((t) => t + 1)}
         onSaveSecondaryPin={handleSaveSecondaryPin}
         onRemoveSecondaryPin={handleRemoveSecondaryPin}
+        onEnableSecondaryTotp={handleEnableSecondaryTotp}
+        onDisableSecondaryTotp={handleDisableSecondaryTotp}
         onLockVault={handleLockVault}
         onDeleteAccount={handleDeleteAccount}
         onSignOut={handleSignOut}

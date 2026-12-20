@@ -1,4 +1,5 @@
 import { linkWithPopup, unlink, type User } from 'firebase/auth';
+import QRCode from 'qrcode';
 import {
   Check,
   Copy,
@@ -8,29 +9,44 @@ import {
   Link2,
   Lock,
   LogOut,
+  Shield,
   ShieldCheck,
   Trash2,
   Unlink,
   X,
 } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { auth, githubProvider, googleProvider } from '../lib/firebase';
 import {
   SECONDARY_PIN_MAX,
   SECONDARY_PIN_MIN,
+  SECONDARY_TOTP_DIGITS,
+  SECONDARY_TOTP_PERIOD,
   validateSecondaryPin,
   verifySecondaryPin,
+  verifySecondaryTotpCode,
 } from '../lib/secondaryPassword';
+import {
+  buildOtpAuthUri,
+  formatSecretGrouped,
+  generateRandomBase32Secret,
+  getPeriodProgress,
+} from '../lib/totp';
+import { CountdownRing } from './CountdownRing';
 
 interface AccountSettingsModalProps {
   open: boolean;
   user: User | null;
   secondaryPinHash: string;
   secondaryPinSalt: string;
+  secondaryTotpSecret: string;
+  secondaryTotpEnabled: boolean;
   onClose: () => void;
   onUserUpdated: () => void;
   onSaveSecondaryPin: (newPin: string) => Promise<void>;
   onRemoveSecondaryPin: () => Promise<void>;
+  onEnableSecondaryTotp: (secret: string) => Promise<void>;
+  onDisableSecondaryTotp: () => Promise<void>;
   onLockVault: () => void;
   onDeleteAccount: () => Promise<void>;
   onSignOut: () => Promise<void>;
@@ -46,10 +62,14 @@ export function AccountSettingsModal({
   user,
   secondaryPinHash,
   secondaryPinSalt,
+  secondaryTotpSecret,
+  secondaryTotpEnabled,
   onClose,
   onUserUpdated,
   onSaveSecondaryPin,
   onRemoveSecondaryPin,
+  onEnableSecondaryTotp,
+  onDisableSecondaryTotp,
   onLockVault,
   onDeleteAccount,
   onSignOut,
@@ -68,15 +88,75 @@ export function AccountSettingsModal({
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinNotice, setPinNotice] = useState<string | null>(null);
 
+  // Secondary 2FA TOTP state
+  const [pendingTotpSecret, setPendingTotpSecret] = useState('');
+  const [pendingTotpQrUrl, setPendingTotpQrUrl] = useState('');
+  const [totpVerifyCode, setTotpVerifyCode] = useState('');
+  const [totpDisableOpen, setTotpDisableOpen] = useState(false);
+  const [totpDisableCode, setTotpDisableCode] = useState('');
+  const [totpCopiedSecret, setTotpCopiedSecret] = useState(false);
+  const [totpBusy, setTotpBusy] = useState(false);
+  const [totpError, setTotpError] = useState<string | null>(null);
+  const [totpNotice, setTotpNotice] = useState<string | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+
   // Delete account state
   const [deleteStepOpen, setDeleteStepOpen] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
+  useEffect(() => {
+    if (!open || (!pendingTotpSecret && !totpDisableOpen)) return;
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [open, pendingTotpSecret, totpDisableOpen]);
+
+  useEffect(() => {
+    if (!pendingTotpSecret || !user) {
+      setPendingTotpQrUrl('');
+      return;
+    }
+    let cancelled = false;
+    const uri = buildOtpAuthUri({
+      issuer: 'secfactor',
+      accountName: user.email || user.displayName || user.uid,
+      secret: pendingTotpSecret,
+      algorithm: 'SHA-1',
+      digits: 6,
+      period: 30,
+    });
+    QRCode.toDataURL(uri, {
+      width: 220,
+      margin: 2,
+      color: { dark: '#08101e', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (!cancelled) setPendingTotpQrUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setPendingTotpQrUrl('');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pendingTotpSecret, user]);
+
   if (!open || !user) return null;
 
   const hasSecondaryPin = Boolean(secondaryPinHash && secondaryPinSalt);
+  const hasSecondaryTotp = Boolean(secondaryTotpEnabled && secondaryTotpSecret);
+  const hasAnyProtection = hasSecondaryPin || hasSecondaryTotp;
+  const protectionModeLabel =
+    hasSecondaryPin && hasSecondaryTotp
+      ? 'Password + 2FA required'
+      : hasSecondaryPin
+        ? 'Password only'
+        : hasSecondaryTotp
+          ? '2FA code only'
+          : 'Not enabled';
+  const totpProgress = getPeriodProgress(SECONDARY_TOTP_PERIOD, now);
+
   const linkedProviders = new Map(
     user.providerData.map((info) => [info.providerId, info])
   );
@@ -91,6 +171,13 @@ export function AccountSettingsModal({
     setConfirmPin('');
     setPinError(null);
     setPinNotice(null);
+    setPendingTotpSecret('');
+    setPendingTotpQrUrl('');
+    setTotpVerifyCode('');
+    setTotpDisableOpen(false);
+    setTotpDisableCode('');
+    setTotpError(null);
+    setTotpNotice(null);
     setError(null);
     setNotice(null);
     onClose();
@@ -248,6 +335,90 @@ export function AccountSettingsModal({
     }
   };
 
+  const handleStartTotpSetup = () => {
+    setTotpError(null);
+    setTotpNotice(null);
+    setTotpDisableOpen(false);
+    setTotpDisableCode('');
+    setTotpVerifyCode('');
+    setPendingTotpSecret(generateRandomBase32Secret(32));
+  };
+
+  const handleCopyTotpSecret = async () => {
+    if (!pendingTotpSecret) return;
+    try {
+      await navigator.clipboard.writeText(pendingTotpSecret);
+      if (typeof navigator.vibrate === 'function') navigator.vibrate(10);
+      setTotpCopiedSecret(true);
+      window.setTimeout(() => setTotpCopiedSecret(false), 1600);
+    } catch {
+      // ignore clipboard restrictions
+    }
+  };
+
+  const handleConfirmEnableTotp = async (e: FormEvent) => {
+    e.preventDefault();
+    setTotpError(null);
+    setTotpNotice(null);
+    const cleaned = totpVerifyCode.trim();
+    if (!/^\d{6}$/.test(cleaned)) {
+      setTotpError('Enter the 6-digit code shown in your authenticator app.');
+      return;
+    }
+    setTotpBusy(true);
+    try {
+      const ok = await verifySecondaryTotpCode(pendingTotpSecret, cleaned);
+      if (!ok) {
+        setTotpError('Code does not match. Confirm the secret was added correctly and try again.');
+        return;
+      }
+      await onEnableSecondaryTotp(pendingTotpSecret);
+      setPendingTotpSecret('');
+      setPendingTotpQrUrl('');
+      setTotpVerifyCode('');
+      setTotpNotice(
+        hasSecondaryPin
+          ? 'Secondary 2FA enabled. Both password and 2FA code are now required after sign-in.'
+          : 'Secondary 2FA enabled. A 6-digit code is now required after sign-in.'
+      );
+    } catch (err) {
+      setTotpError(err instanceof Error ? err.message : 'Could not enable secondary 2FA.');
+    } finally {
+      setTotpBusy(false);
+    }
+  };
+
+  const handleConfirmDisableTotp = async (e: FormEvent) => {
+    e.preventDefault();
+    setTotpError(null);
+    setTotpNotice(null);
+    const cleaned = totpDisableCode.trim();
+    if (!/^\d{6}$/.test(cleaned)) {
+      setTotpError('Enter the current 6-digit code from your authenticator app to disable 2FA.');
+      return;
+    }
+    setTotpBusy(true);
+    try {
+      const ok = await verifySecondaryTotpCode(secondaryTotpSecret, cleaned);
+      if (!ok) {
+        setTotpError('Invalid 6-digit code. Secondary 2FA was not disabled.');
+        return;
+      }
+      await onDisableSecondaryTotp();
+      setTotpDisableOpen(false);
+      setTotpDisableCode('');
+      setTotpNotice(
+        hasSecondaryPin
+          ? 'Secondary 2FA disabled. Your secondary password remains active.'
+          : 'Secondary 2FA disabled.'
+      );
+    } catch (err) {
+      setTotpError(err instanceof Error ? err.message : 'Could not disable secondary 2FA.');
+    } finally {
+      setTotpBusy(false);
+    }
+  };
+
   const handleImmediateDelete = async () => {
     if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
       setDeleteError('Type DELETE to confirm immediate account deletion.');
@@ -298,7 +469,7 @@ export function AccountSettingsModal({
               Account Center
             </h2>
             <p className="text-xs text-slate-400 mt-0.5 truncate">
-              Manage linked logins, secondary password, and account deletion.
+              Manage linked logins, secondary protection, and account deletion.
             </p>
           </div>
           <button
@@ -439,28 +610,26 @@ export function AccountSettingsModal({
             </div>
           </div>
 
-          {/* Secondary Protection Password */}
-          <div className="space-y-3 pt-1">
+          {/* Secondary Protection (Password, 2FA Code, or Both) */}
+          <div className="space-y-4 pt-1">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="flex items-center gap-2">
-                  <KeyRound className="h-4 w-4 text-cyan-400" />
-                  <h3 className="text-sm font-semibold text-white">Secondary protection password</h3>
-                </div>
-                <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                  {hasSecondaryPin
-                    ? `Enabled. Required after signing in with Google or GitHub (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).`
-                    : `Optional numeric lock (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits) asked right after Google or GitHub sign-in.`}
+                <h3 className="text-sm font-semibold text-white">Secondary protection</h3>
+                <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                  Add a secondary password, a 30s 6-digit 2FA code, or use both together after Google or GitHub sign-in.
+                </p>
+                <p className={`text-xs font-medium mt-1.5 ${hasAnyProtection ? 'text-cyan-300' : 'text-slate-500'}`}>
+                  Active mode: {protectionModeLabel}
                 </p>
               </div>
-              {hasSecondaryPin && (
+              {hasAnyProtection && (
                 <button
                   type="button"
                   onClick={() => {
                     resetAndClose();
                     onLockVault();
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 min-h-[38px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800 whitespace-nowrap shrink-0 active:scale-95 transition-all"
                 >
                   <Lock className="h-3.5 w-3.5" />
                   Lock now
@@ -468,116 +637,349 @@ export function AccountSettingsModal({
               )}
             </div>
 
-            {pinError && (
-              <div
-                role="alert"
-                className="rounded-xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-300"
-              >
-                {pinError}
+            {/* Option A: Secondary Password */}
+            <div className="rounded-xl bg-[#08101e] border border-slate-800 p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <KeyRound className="h-4 w-4 text-sky-400" />
+                    <h4 className="text-sm font-semibold text-white">Secondary password</h4>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                    {hasSecondaryPin
+                      ? `Enabled (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).`
+                      : `Numeric lock (${SECONDARY_PIN_MIN}–${SECONDARY_PIN_MAX} digits).`}
+                  </p>
+                </div>
+                <span className={`text-xs font-medium shrink-0 ${hasSecondaryPin ? 'text-emerald-400' : 'text-slate-500'}`}>
+                  {hasSecondaryPin ? 'On' : 'Off'}
+                </span>
               </div>
-            )}
-            {pinNotice && (
-              <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 shrink-0" />
-                <span>{pinNotice}</span>
-              </div>
-            )}
 
-            <form
-              onSubmit={(e) => void handleSavePinSubmit(e)}
-              className="rounded-xl bg-[#08101e] border border-slate-800 p-4 space-y-3"
-            >
-              {hasSecondaryPin && (
-                <div className="space-y-1">
-                  <label htmlFor="sec-pin-current" className="text-xs text-slate-300">
-                    Current secondary password
-                  </label>
-                  <input
-                    id="sec-pin-current"
-                    type={showPins ? 'text' : 'password'}
-                    inputMode="numeric"
-                    maxLength={SECONDARY_PIN_MAX}
-                    value={currentPin}
-                    onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))}
-                    placeholder="Enter current digits"
-                    className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-                  />
+              {pinError && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-300"
+                >
+                  {pinError}
+                </div>
+              )}
+              {pinNotice && (
+                <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span>{pinNotice}</span>
                 </div>
               )}
 
-              <div className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <label htmlFor="sec-pin-new" className="text-slate-300">
-                    {hasSecondaryPin ? 'New password' : 'Password'} ({SECONDARY_PIN_MIN}–{SECONDARY_PIN_MAX} digits)
-                  </label>
-                  <span className="font-mono tabular-nums text-slate-500">
-                    {newPin.length}/{SECONDARY_PIN_MAX}
-                  </span>
+              <form onSubmit={(e) => void handleSavePinSubmit(e)} className="space-y-3">
+                {hasSecondaryPin && (
+                  <div className="space-y-1">
+                    <label htmlFor="sec-pin-current" className="text-xs text-slate-300">
+                      Current secondary password
+                    </label>
+                    <input
+                      id="sec-pin-current"
+                      type={showPins ? 'text' : 'password'}
+                      inputMode="numeric"
+                      maxLength={SECONDARY_PIN_MAX}
+                      value={currentPin}
+                      onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))}
+                      placeholder="Enter current digits"
+                      className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-base min-[800px]:text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none min-h-[44px] min-[800px]:min-h-0"
+                    />
+                  </div>
+                )}
+
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <label htmlFor="sec-pin-new" className="text-slate-300">
+                      {hasSecondaryPin ? 'New password' : 'Password'} ({SECONDARY_PIN_MIN}–{SECONDARY_PIN_MAX} digits)
+                    </label>
+                    <span className="font-mono tabular-nums text-slate-500">
+                      {newPin.length}/{SECONDARY_PIN_MAX}
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="sec-pin-new"
+                      type={showPins ? 'text' : 'password'}
+                      inputMode="numeric"
+                      maxLength={SECONDARY_PIN_MAX}
+                      value={newPin}
+                      onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))}
+                      placeholder={`Digits only (min ${SECONDARY_PIN_MIN}, max ${SECONDARY_PIN_MAX})`}
+                      className="w-full rounded-lg bg-[#0e192d] border border-slate-700 pl-3 pr-11 py-2 text-base min-[800px]:text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none min-h-[44px] min-[800px]:min-h-0"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPins((s) => !s)}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white"
+                      aria-label={showPins ? 'Hide passwords' : 'Show passwords'}
+                    >
+                      {showPins ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
                 </div>
-                <div className="relative">
+
+                <div className="space-y-1">
+                  <label htmlFor="sec-pin-confirm" className="text-xs text-slate-300">
+                    Confirm {hasSecondaryPin ? 'new password' : 'password'}
+                  </label>
                   <input
-                    id="sec-pin-new"
+                    id="sec-pin-confirm"
                     type={showPins ? 'text' : 'password'}
                     inputMode="numeric"
                     maxLength={SECONDARY_PIN_MAX}
-                    value={newPin}
-                    onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))}
-                    placeholder={`Digits only (min ${SECONDARY_PIN_MIN}, max ${SECONDARY_PIN_MAX})`}
-                    className="w-full rounded-lg bg-[#0e192d] border border-slate-700 pl-3 pr-9 py-2 text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                    value={confirmPin}
+                    onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))}
+                    placeholder="Re-enter digits"
+                    className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-base min-[800px]:text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none min-h-[44px] min-[800px]:min-h-0"
                   />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  {hasSecondaryPin ? (
+                    <button
+                      type="button"
+                      disabled={pinBusy}
+                      onClick={() => void handleRemovePin()}
+                      className="rounded-lg border border-slate-700 px-3 min-h-[40px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-300 hover:text-red-300 hover:border-red-500/40 disabled:opacity-50 transition-colors"
+                    >
+                      Remove password
+                    </button>
+                  ) : (
+                    <span className="text-[11px] text-slate-500">Salted PBKDF2-SHA256 hash.</span>
+                  )}
                   <button
-                    type="button"
-                    onClick={() => setShowPins((s) => !s)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white"
-                    aria-label={showPins ? 'Hide passwords' : 'Show passwords'}
+                    type="submit"
+                    disabled={pinBusy}
+                    className="rounded-lg bg-sky-500 px-3.5 min-h-[40px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 transition-colors"
                   >
-                    {showPins ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {pinBusy
+                      ? 'Saving…'
+                      : hasSecondaryPin
+                        ? 'Update password'
+                        : 'Set password'}
                   </button>
                 </div>
+              </form>
+            </div>
+
+            {/* Option B: Secondary 2FA (30s · 6-digit TOTP) */}
+            <div className="rounded-xl bg-[#08101e] border border-slate-800 p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Shield className="h-4 w-4 text-cyan-400" />
+                    <h4 className="text-sm font-semibold text-white">Secondary 2FA code</h4>
+                  </div>
+                  <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                    {hasSecondaryTotp
+                      ? 'Active · 30s 6-digit TOTP code required to unlock.'
+                      : 'Time-based 30s 6-digit code from any authenticator app.'}
+                  </p>
+                </div>
+                <span className={`text-xs font-medium shrink-0 ${hasSecondaryTotp ? 'text-emerald-400' : 'text-slate-500'}`}>
+                  {hasSecondaryTotp ? 'On' : 'Off'}
+                </span>
               </div>
 
-              <div className="space-y-1">
-                <label htmlFor="sec-pin-confirm" className="text-xs text-slate-300">
-                  Confirm {hasSecondaryPin ? 'new password' : 'password'}
-                </label>
-                <input
-                  id="sec-pin-confirm"
-                  type={showPins ? 'text' : 'password'}
-                  inputMode="numeric"
-                  maxLength={SECONDARY_PIN_MAX}
-                  value={confirmPin}
-                  onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_PIN_MAX))}
-                  placeholder="Re-enter digits"
-                  className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-sm font-mono text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-                />
-              </div>
+              {totpError && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-300"
+                >
+                  {totpError}
+                </div>
+              )}
+              {totpNotice && (
+                <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 px-3.5 py-2.5 text-xs text-emerald-300 flex items-center gap-2">
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span>{totpNotice}</span>
+                </div>
+              )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                {hasSecondaryPin ? (
+              {!hasSecondaryTotp && !pendingTotpSecret && (
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <span className="text-[11px] text-slate-500">RFC 6238 · SHA-1 · 6 digits · 30s</span>
                   <button
                     type="button"
-                    disabled={pinBusy}
-                    onClick={() => void handleRemovePin()}
-                    className="rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-red-300 hover:border-red-500/40 disabled:opacity-50 transition-colors"
+                    onClick={handleStartTotpSetup}
+                    className="rounded-lg bg-cyan-500 px-3.5 min-h-[40px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 active:scale-95 transition-all whitespace-nowrap shrink-0"
                   >
-                    Remove password
+                    Set up 2FA code
                   </button>
-                ) : (
-                  <span className="text-[11px] text-slate-500">Stored as a salted PBKDF2-SHA256 hash.</span>
-                )}
-                <button
-                  type="submit"
-                  disabled={pinBusy}
-                  className="rounded-lg bg-sky-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 transition-colors"
-                >
-                  {pinBusy
-                    ? 'Saving…'
-                    : hasSecondaryPin
-                      ? 'Update password'
-                      : 'Set password'}
-                </button>
-              </div>
-            </form>
+                </div>
+              )}
+
+              {!hasSecondaryTotp && pendingTotpSecret && (
+                <form onSubmit={(e) => void handleConfirmEnableTotp(e)} className="space-y-3.5 pt-1 border-t border-slate-800/80">
+                  <p className="text-xs text-slate-300 leading-relaxed pt-2">
+                    1. Scan this QR code (or copy the key) into your authenticator app:
+                  </p>
+                  <div className="flex flex-col min-[800px]:flex-row items-center gap-4">
+                    <div className="rounded-xl bg-white p-2.5 shrink-0">
+                      {pendingTotpQrUrl ? (
+                        <img
+                          src={pendingTotpQrUrl}
+                          alt="Secondary 2FA setup QR code"
+                          className="h-36 w-36 block"
+                        />
+                      ) : (
+                        <div className="h-36 w-36 flex items-center justify-center text-xs text-slate-600">
+                          Generating…
+                        </div>
+                      )}
+                    </div>
+                    <div className="w-full space-y-2 min-w-0">
+                      <div className="text-[11px] text-slate-400">Manual setup key (30s · 6 digits):</div>
+                      <div className="rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 font-mono text-xs text-cyan-200 break-all leading-relaxed">
+                        {formatSecretGrouped(pendingTotpSecret)}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyTotpSecret()}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 min-h-[38px] text-xs font-medium text-slate-200 hover:bg-slate-800 active:scale-95 transition-all"
+                      >
+                        {totpCopiedSecret ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                            Copied key
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3.5 w-3.5" />
+                            Copy key
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <label htmlFor="sec-totp-verify" className="text-slate-300">
+                        2. Enter the 6-digit code to activate
+                      </label>
+                      <CountdownRing
+                        remainingInt={totpProgress.remainingInt}
+                        fractionRemaining={totpProgress.fractionRemaining}
+                        size={26}
+                        strokeWidth={2.5}
+                      />
+                    </div>
+                    <input
+                      id="sec-totp-verify"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={SECONDARY_TOTP_DIGITS}
+                      value={totpVerifyCode}
+                      onChange={(e) => {
+                        setTotpVerifyCode(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_TOTP_DIGITS));
+                        if (totpError) setTotpError(null);
+                      }}
+                      placeholder="000000"
+                      className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-center text-lg min-[800px]:text-base font-mono font-semibold tracking-[0.35em] text-white placeholder:text-slate-600 focus:border-cyan-400 focus:outline-none min-h-[46px]"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={totpBusy}
+                      onClick={() => {
+                        setPendingTotpSecret('');
+                        setPendingTotpQrUrl('');
+                        setTotpVerifyCode('');
+                        setTotpError(null);
+                      }}
+                      className="rounded-lg border border-slate-700 px-3 min-h-[40px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={totpBusy || totpVerifyCode.length !== SECONDARY_TOTP_DIGITS}
+                      className="rounded-lg bg-cyan-500 px-3.5 min-h-[40px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 transition-colors"
+                    >
+                      {totpBusy ? 'Verifying…' : 'Enable 2FA'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {hasSecondaryTotp && !totpDisableOpen && (
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] text-slate-500">
+                    {hasSecondaryPin ? 'Used together with your secondary password.' : 'Used alone to unlock your vault.'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTotpDisableOpen(true);
+                      setTotpDisableCode('');
+                      setTotpError(null);
+                      setTotpNotice(null);
+                    }}
+                    className="rounded-lg border border-slate-700 px-3 min-h-[38px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-300 hover:text-red-300 hover:border-red-500/40 transition-colors whitespace-nowrap shrink-0"
+                  >
+                    Disable 2FA
+                  </button>
+                </div>
+              )}
+
+              {hasSecondaryTotp && totpDisableOpen && (
+                <form onSubmit={(e) => void handleConfirmDisableTotp(e)} className="space-y-3 pt-2 border-t border-slate-800/80">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <label htmlFor="sec-totp-disable" className="text-slate-300">
+                      Enter current 6-digit code to disable 2FA
+                    </label>
+                    <CountdownRing
+                      remainingInt={totpProgress.remainingInt}
+                      fractionRemaining={totpProgress.fractionRemaining}
+                      size={26}
+                      strokeWidth={2.5}
+                    />
+                  </div>
+                  <input
+                    id="sec-totp-disable"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={SECONDARY_TOTP_DIGITS}
+                    value={totpDisableCode}
+                    onChange={(e) => {
+                      setTotpDisableCode(e.target.value.replace(/\D/g, '').slice(0, SECONDARY_TOTP_DIGITS));
+                      if (totpError) setTotpError(null);
+                    }}
+                    placeholder="000000"
+                    className="w-full rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 text-center text-lg min-[800px]:text-base font-mono font-semibold tracking-[0.35em] text-white placeholder:text-slate-600 focus:border-red-400 focus:outline-none min-h-[46px]"
+                  />
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={totpBusy}
+                      onClick={() => {
+                        setTotpDisableOpen(false);
+                        setTotpDisableCode('');
+                        setTotpError(null);
+                      }}
+                      className="rounded-lg border border-slate-700 px-3 min-h-[40px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={totpBusy || totpDisableCode.length !== SECONDARY_TOTP_DIGITS}
+                      className="rounded-lg bg-red-600 px-3.5 min-h-[40px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                    >
+                      {totpBusy ? 'Disabling…' : 'Confirm disable'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           </div>
 
           {/* Delete Account Danger Zone */}
@@ -586,7 +988,7 @@ export function AccountSettingsModal({
               <div>
                 <h3 className="text-sm font-semibold text-red-300">Delete account</h3>
                 <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-                  Immediately and permanently deletes your secfactor account, profile, secondary password, and all synced 2FA tokens.
+                  Immediately and permanently deletes your secfactor account, profile, secondary protection, and all synced 2FA tokens and passwords.
                 </p>
               </div>
               {!deleteStepOpen && (
