@@ -115,6 +115,36 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPasswordEntry(data, userId) {
+      return data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.userId.size() >= 1
+        && data.userId.size() <= 128
+        && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 80
+        && data.username is string
+        && data.username.size() <= 120
+        && data.password is string
+        && data.password.size() >= 1
+        && data.password.size() <= 256
+        && data.website is string
+        && data.website.size() <= 300
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 40
+        && data.notes is string
+        && data.notes.size() <= 500
+        && data.accentColor is string
+        && data.accentColor.size() == 7
+        && data.accentColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.pinned is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- User Profiles (Strict PII Isolation) ---
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -196,6 +226,54 @@ service cloud.firestore {
         allow delete: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(accountId)
+          && isOwner(userId);
+      }
+
+      // --- Saved Passwords Subcollection ---
+      match /passwords/{passwordId} {
+        allow get: if isValidId(userId) && isValidId(passwordId) && isOwner(userId);
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && existing().userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(passwordId)
+          && isOwner(userId)
+          && incoming().keys().hasAll([
+            'userId', 'title', 'username', 'password', 'website',
+            'category', 'notes', 'accentColor', 'pinned', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'userId', 'title', 'username', 'password', 'website',
+            'category', 'notes', 'accentColor', 'pinned', 'createdAt', 'updatedAt'
+          ])
+          && isValidPasswordEntry(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(passwordId)
+          && isOwner(userId)
+          && isValidPasswordEntry(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Toggle pin status
+            incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt'])
+            // Action: Edit password entry
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'username', 'password', 'website',
+              'category', 'notes', 'accentColor', 'pinned', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(passwordId)
           && isOwner(userId);
       }
     }

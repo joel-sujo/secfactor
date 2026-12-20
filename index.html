@@ -2,7 +2,7 @@
 <html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>secfactor — Two-Factor Authentication</title>
     <meta
       name="description"
@@ -1329,6 +1329,188 @@
         color: #fecaca;
       }
 
+      /* Passwords & Mobile Optimizations */
+      body {
+        overflow-x: hidden;
+      }
+      .section-switch {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 4px;
+        padding: 4px;
+        border-radius: 12px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+      }
+      .section-tab {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding: 8px 10px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--text-muted);
+        transition: background-color 0.15s ease, color 0.15s ease;
+      }
+      .section-tab.active {
+        background: #12223d;
+        color: #fff;
+      }
+      .pw-field-box {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 8px 10px;
+        min-width: 0;
+      }
+      .pw-field-label {
+        font-size: 10px;
+        color: var(--text-dim);
+        line-height: 1;
+        margin-bottom: 4px;
+      }
+      .pw-field-val {
+        font-size: 13px;
+        color: #e2e8f0;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .pw-field-val.secret {
+        font-family: var(--font-mono);
+        color: #7dd3fc;
+      }
+      .pw-field-val.blurred {
+        filter: blur(5px);
+        user-select: none;
+      }
+      .pw-strength-track {
+        flex: 1;
+        height: 6px;
+        border-radius: 999px;
+        background: #1e293b;
+        overflow: hidden;
+      }
+      .pw-strength-bar {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.18s ease;
+      }
+      .pw-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 12px;
+        color: var(--text-muted);
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .pw-link:hover {
+        color: #7dd3fc;
+      }
+      .mobile-hide-btn {
+        display: none;
+      }
+      .mobile-bottom-nav {
+        display: none;
+      }
+      @media (max-width: 1024px) {
+        .vault-main {
+          padding-bottom: calc(88px + env(safe-area-inset-bottom));
+        }
+        .mobile-bottom-nav {
+          position: fixed;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          z-index: 35;
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 4px;
+          padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
+          background: rgba(10, 19, 36, 0.96);
+          backdrop-filter: blur(14px);
+          border-top: 1px solid var(--border);
+        }
+        .mbn-btn {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 3px;
+          padding: 7px 4px;
+          border-radius: 10px;
+          font-size: 11px;
+          font-weight: 500;
+          color: var(--text-muted);
+        }
+        .mbn-btn.active {
+          background: rgba(14, 165, 233, 0.12);
+          color: #38bdf8;
+        }
+        .toast {
+          left: 14px;
+          right: 14px;
+          bottom: calc(78px + env(safe-area-inset-bottom));
+          justify-content: center;
+        }
+      }
+      @media (max-width: 640px) {
+        .topbar-inner {
+          padding: 12px 14px;
+          gap: 10px;
+        }
+        .page-title {
+          font-size: 16px;
+        }
+        .page-sub {
+          font-size: 11px;
+        }
+        .mobile-hide-btn {
+          display: inline-flex;
+        }
+        .mobile-search {
+          padding: 12px 14px 0;
+        }
+        .vault-main {
+          padding: 16px 14px calc(90px + env(safe-area-inset-bottom));
+        }
+        .input,
+        .select,
+        .textarea,
+        .search-input {
+          font-size: 16px;
+        }
+        .field-grid-3 {
+          grid-template-columns: 1fr;
+        }
+        .modal-backdrop {
+          padding: 0;
+          align-items: flex-end;
+        }
+        .modal-panel {
+          border-radius: 18px 18px 0 0;
+          max-height: 92dvh;
+        }
+        .modal-panel.sm {
+          border-radius: 18px 18px 0 0;
+        }
+        .acc-row {
+          flex-direction: column;
+          align-items: stretch;
+          gap: 10px;
+        }
+      }
+
       @media (prefers-reduced-motion: reduce) {
         *,
         *::before,
@@ -1392,6 +1574,11 @@
         CATEGORY_MIN: 1,
         CATEGORY_MAX: 40,
         NOTES_MAX: 300,
+        PW_TITLE_MAX: 80,
+        PW_USERNAME_MAX: 120,
+        PW_VALUE_MAX: 256,
+        PW_WEBSITE_MAX: 300,
+        PW_NOTES_MAX: 500,
       };
       const REGEX_BASE32 = /^[A-Z2-7=]+$/;
       const REGEX_HEX = /^#[0-9a-fA-F]{6}$/;
@@ -1456,6 +1643,8 @@
         x: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
         logout: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>',
         user: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>',
+        key: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>',
+        external: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
         refresh: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>',
         lock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
         upload: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>',
@@ -1548,6 +1737,72 @@
         const bytes = new Uint8Array(12);
         crypto.getRandomValues(bytes);
         return 'acc_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      }
+
+      function generatePasswordId() {
+        const bytes = new Uint8Array(12);
+        crypto.getRandomValues(bytes);
+        return 'pwd_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      }
+
+      function sanitizePasswordInput(raw) {
+        return {
+          title: String(raw.title || '').trim().slice(0, LIMITS.PW_TITLE_MAX),
+          username: String(raw.username || '').trim().slice(0, LIMITS.PW_USERNAME_MAX),
+          password: String(raw.password || '').slice(0, LIMITS.PW_VALUE_MAX),
+          website: String(raw.website || '').trim().slice(0, LIMITS.PW_WEBSITE_MAX),
+          category: (String(raw.category || '').trim() || 'General').slice(0, LIMITS.CATEGORY_MAX),
+          notes: String(raw.notes || '').trim().slice(0, LIMITS.PW_NOTES_MAX),
+          accentColor: REGEX_HEX.test(raw.accentColor) ? raw.accentColor : ACCENT_COLORS[0],
+          pinned: Boolean(raw.pinned),
+        };
+      }
+
+      function validatePasswordInput(input) {
+        if (input.title.length < 1 || input.title.length > LIMITS.PW_TITLE_MAX) return `Title must be 1–${LIMITS.PW_TITLE_MAX} characters.`;
+        if (input.username.length > LIMITS.PW_USERNAME_MAX) return `Username max ${LIMITS.PW_USERNAME_MAX} characters.`;
+        if (input.password.length < 1 || input.password.length > LIMITS.PW_VALUE_MAX) return `Password must be 1–${LIMITS.PW_VALUE_MAX} characters.`;
+        if (input.website.length > LIMITS.PW_WEBSITE_MAX) return `Website max ${LIMITS.PW_WEBSITE_MAX} characters.`;
+        if (input.notes.length > LIMITS.PW_NOTES_MAX) return `Notes max ${LIMITS.PW_NOTES_MAX} characters.`;
+        if (!REGEX_HEX.test(input.accentColor)) return 'Invalid accent color.';
+        return null;
+      }
+
+      function getSafeExternalUrl(raw) {
+        const trimmed = String(raw || '').trim();
+        if (!trimmed) return null;
+        const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+        try {
+          const parsed = new URL(candidate);
+          return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.href : null;
+        } catch {
+          return null;
+        }
+      }
+
+      function generateStrongPassword(len = 20) {
+        const pool = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%^&*()-_=+[]{}?';
+        const clamped = Math.max(10, Math.min(40, Math.floor(Number(len) || 20)));
+        const buf = new Uint32Array(clamped);
+        crypto.getRandomValues(buf);
+        let out = '';
+        for (let i = 0; i < clamped; i++) out += pool[buf[i] % pool.length];
+        return out;
+      }
+
+      function getPasswordStrength(value) {
+        if (!value) return { label: '', pct: 0, color: '#334155' };
+        let s = 0;
+        if (value.length >= 8) s += 1;
+        if (value.length >= 12) s += 1;
+        if (value.length >= 16) s += 1;
+        if (/[a-z]/.test(value) && /[A-Z]/.test(value)) s += 1;
+        if (/\d/.test(value)) s += 1;
+        if (/[^a-zA-Z0-9]/.test(value)) s += 1;
+        if (s <= 2) return { label: 'Weak', pct: 25, color: '#ef4444' };
+        if (s <= 4) return { label: 'Fair', pct: 50, color: '#f59e0b' };
+        if (s === 5) return { label: 'Strong', pct: 75, color: '#38bdf8' };
+        return { label: 'Very strong', pct: 100, color: '#10b981' };
       }
 
       async function generateTotpCode(secret, algorithm = 'SHA-1', digits = 6, period = 30, tsMs = Date.now()) {
@@ -1805,6 +2060,7 @@
       const appEl = document.getElementById('app');
       let auth, db, googleProvider, githubProvider;
       let unsubscribeAccounts = null;
+      let unsubscribePasswords = null;
       let cameraStream = null;
       let scanRaf = null;
       let toastTimer = null;
@@ -1829,8 +2085,13 @@
         signingInProvider: null,
         authError: null,
         authNotice: null,
+        activeSection: 'totp', // 'totp' | 'passwords'
         accounts: [],
         loadingAccounts: false,
+        passwords: [],
+        loadingPasswords: false,
+        revealedPwIds: {},
+        copiedPwKey: null,
         codes: {},
         previewCodes: ['------', '------', '------'],
         previewCopied: null,
@@ -1841,7 +2102,7 @@
         drawerOpen: false,
         copiedId: null,
         toast: null,
-        modal: null, // { type: 'account'|'qr'|'backup'|'accountSettings'|'delete', ... }
+        modal: null, // { type: 'account'|'password'|'deletePassword'|'qr'|'backup'|'accountSettings'|'delete', ... }
       };
 
       function showToast(message, tone = 'success') {
@@ -2171,6 +2432,102 @@
         });
       }
 
+      function filteredPasswords() {
+        const q = state.search.trim().toLowerCase();
+        return state.passwords.filter((pw) => {
+          if (state.filter === 'pinned' && !pw.pinned) return false;
+          if (state.filter !== 'all' && state.filter !== 'pinned' && pw.category !== state.filter) return false;
+          if (!q) return true;
+          return (
+            pw.title.toLowerCase().includes(q) ||
+            pw.username.toLowerCase().includes(q) ||
+            pw.website.toLowerCase().includes(q) ||
+            pw.category.toLowerCase().includes(q) ||
+            pw.notes.toLowerCase().includes(q)
+          );
+        });
+      }
+
+      function renderPasswordItem(pw) {
+        const initials = (pw.title || 'PW').trim().slice(0, 2).toUpperCase();
+        const revealed = Boolean(state.revealedPwIds[pw.id]) && !state.privacyBlur;
+        const displayPw = revealed ? pw.password : '••••••••••••';
+        const safeUrl = getSafeExternalUrl(pw.website);
+        const userCopied = state.copiedPwKey === `${pw.id}:username`;
+        const passCopied = state.copiedPwKey === `${pw.id}:password`;
+
+        if (state.layout === 'list') {
+          return `
+            <div class="acc-row">
+              <div class="acc-head-left" style="flex:1">
+                <div class="monogram" style="width:40px;height:40px;font-size:12px;background:${escapeHtml(pw.accentColor)}26;color:${escapeHtml(pw.accentColor)}">${escapeHtml(initials)}</div>
+                <div style="min-width:0;flex:1">
+                  <div class="acc-issuer">${escapeHtml(pw.title)} ${pw.pinned ? `<span style="color:var(--sky);display:inline-flex">${ICONS.pin}</span>` : ''}</div>
+                  <div class="acc-name">${escapeHtml(pw.username || pw.category)}</div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-shrink:0">
+                <span class="pw-field-val secret ${state.privacyBlur ? 'blurred' : ''}" style="max-width:160px">${escapeHtml(displayPw)}</span>
+                <div style="display:flex;align-items:center;gap:2px">
+                  <button type="button" class="icon-btn" data-pw-reveal="${escapeHtml(pw.id)}" title="${revealed ? 'Hide' : 'Show'}">${revealed ? ICONS.eyeOff : ICONS.eye}</button>
+                  <button type="button" class="icon-btn" data-pw-copy="${escapeHtml(pw.id)}" data-pw-field="password" style="color:${passCopied ? 'var(--emerald)' : 'var(--sky)'}" title="Copy password">${passCopied ? ICONS.check : ICONS.copy}</button>
+                  <button type="button" class="icon-btn" data-pw-pin="${escapeHtml(pw.id)}" style="color:${pw.pinned ? 'var(--sky)' : ''}" title="Pin">${ICONS.pin}</button>
+                  <button type="button" class="icon-btn" data-pw-edit="${escapeHtml(pw.id)}" title="Edit">${ICONS.edit}</button>
+                  <button type="button" class="icon-btn danger" data-pw-del="${escapeHtml(pw.id)}" title="Delete">${ICONS.trash}</button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        return `
+          <article class="acc-card" style="gap:14px">
+            <div class="acc-head">
+              <div class="acc-head-left">
+                <div class="monogram" style="background:${escapeHtml(pw.accentColor)}26;color:${escapeHtml(pw.accentColor)}">${escapeHtml(initials)}</div>
+                <div style="min-width:0">
+                  <div class="acc-issuer">${escapeHtml(pw.title)} ${pw.pinned ? `<span style="color:var(--sky);display:inline-flex">${ICONS.pin}</span>` : ''}</div>
+                  <div class="acc-name">${escapeHtml(pw.category)}</div>
+                </div>
+              </div>
+              <button type="button" class="icon-btn" data-pw-pin="${escapeHtml(pw.id)}" style="color:${pw.pinned ? 'var(--sky)' : ''}" title="${pw.pinned ? 'Unpin' : 'Pin'}">${ICONS.pin}</button>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px;min-width:0">
+              ${pw.username ? `
+                <div class="pw-field-box">
+                  <div style="min-width:0;flex:1">
+                    <div class="pw-field-label">Username</div>
+                    <div class="pw-field-val">${escapeHtml(pw.username)}</div>
+                  </div>
+                  <button type="button" class="icon-btn" data-pw-copy="${escapeHtml(pw.id)}" data-pw-field="username" style="color:${userCopied ? 'var(--emerald)' : ''}" title="Copy username">${userCopied ? ICONS.check : ICONS.copy}</button>
+                </div>
+              ` : ''}
+              <div class="pw-field-box">
+                <div style="min-width:0;flex:1">
+                  <div class="pw-field-label">Password</div>
+                  <div class="pw-field-val secret ${state.privacyBlur ? 'blurred' : ''}">${escapeHtml(displayPw)}</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:2px;flex-shrink:0">
+                  <button type="button" class="icon-btn" data-pw-reveal="${escapeHtml(pw.id)}" title="${revealed ? 'Hide' : 'Show'}">${revealed ? ICONS.eyeOff : ICONS.eye}</button>
+                  <button type="button" class="icon-btn" data-pw-copy="${escapeHtml(pw.id)}" data-pw-field="password" style="color:${passCopied ? 'var(--emerald)' : 'var(--sky)'}" title="Copy password">${passCopied ? ICONS.check : ICONS.copy}</button>
+                </div>
+              </div>
+            </div>
+            <div class="acc-foot">
+              <div style="min-width:0;flex:1">
+                ${safeUrl
+                  ? `<a class="pw-link" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${ICONS.external}<span style="overflow:hidden;text-overflow:ellipsis">${escapeHtml(pw.website.replace(/^https?:\/\//i, ''))}</span></a>`
+                  : `<span style="font-size:12px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block">${escapeHtml(pw.notes || 'Saved login')}</span>`}
+              </div>
+              <div class="acc-actions">
+                <button type="button" class="icon-btn" data-pw-edit="${escapeHtml(pw.id)}" title="Edit">${ICONS.edit}</button>
+                <button type="button" class="icon-btn danger" data-pw-del="${escapeHtml(pw.id)}" title="Delete">${ICONS.trash}</button>
+              </div>
+            </div>
+          </article>
+        `;
+      }
+
       function renderAccountItem(acc, p30, p60) {
         const pr = acc.period === 60 ? p60 : p30;
         const code = state.codes[acc.id] || (acc.digits === 8 ? '--------' : '------');
@@ -2247,13 +2604,20 @@
         const now = Date.now();
         const p30 = getProgress(30, now);
         const p60 = getProgress(60, now);
+        const isPw = state.activeSection === 'passwords';
+        const activeItems = isPw ? state.passwords : state.accounts;
         const counts = {
-          all: state.accounts.length,
-          pinned: state.accounts.filter((a) => a.pinned).length,
+          all: activeItems.length,
+          pinned: activeItems.filter((a) => a.pinned).length,
         };
-        CATEGORIES.forEach((c) => { counts[c] = state.accounts.filter((a) => a.category === c).length; });
-        const list = filteredAccounts();
-        const viewTitle = state.filter === 'all' ? 'All Accounts' : state.filter === 'pinned' ? 'Pinned Accounts' : state.filter;
+        CATEGORIES.forEach((c) => { counts[c] = activeItems.filter((a) => a.category === c).length; });
+        const list = isPw ? filteredPasswords() : filteredAccounts();
+        const viewTitle =
+          state.filter === 'all'
+            ? (isPw ? 'Passwords' : 'All Accounts')
+            : state.filter === 'pinned'
+              ? (isPw ? 'Pinned Passwords' : 'Pinned Accounts')
+              : state.filter;
         const avatarInitial = (state.user.displayName || state.user.email || 'U').slice(0, 1).toUpperCase();
 
         appEl.innerHTML = `
@@ -2269,14 +2633,19 @@
                   <button class="icon-btn menu-toggle" id="btn-close-drawer" aria-label="Close menu">${ICONS.x}</button>
                 </div>
 
+                <div class="section-switch">
+                  <button type="button" class="section-tab ${!isPw ? 'active' : ''}" data-section="totp"><span style="color:var(--cyan);display:inline-flex">${ICONS.shield}</span>2FA Codes</button>
+                  <button type="button" class="section-tab ${isPw ? 'active' : ''}" data-section="passwords"><span style="color:var(--sky);display:inline-flex">${ICONS.key}</span>Passwords</button>
+                </div>
+
                 <button class="btn btn-primary" id="btn-sidebar-add" style="width:100%">
-                  ${ICONS.plus}<span>Add Account</span>
+                  ${ICONS.plus}<span>${isPw ? 'Add Password' : 'Add Account'}</span>
                 </button>
 
                 <nav class="nav-group" aria-label="Vault filters">
-                  <div class="nav-label">Vault</div>
+                  <div class="nav-label">${isPw ? 'Password Vault' : '2FA Vault'}</div>
                   <button class="nav-item ${state.filter === 'all' ? 'active' : ''}" data-filter="all">
-                    <span class="nav-item-left"><span style="color:var(--cyan)">${ICONS.shield}</span> All Accounts</span>
+                    <span class="nav-item-left"><span style="color:${isPw ? 'var(--sky)' : 'var(--cyan)'}">${isPw ? ICONS.key : ICONS.shield}</span> ${isPw ? 'All Passwords' : 'All Accounts'}</span>
                     <span class="nav-count">${counts.all}</span>
                   </button>
                   <button class="nav-item ${state.filter === 'pinned' ? 'active' : ''}" data-filter="pinned">
@@ -2301,10 +2670,10 @@
                     <span class="nav-item-left">${ICONS.archive} Backup & Restore</span>
                   </button>
                   <button class="nav-item ${state.privacyBlur ? 'privacy-on' : ''}" id="btn-tool-privacy">
-                    <span class="nav-item-left">${state.privacyBlur ? ICONS.eyeOff : ICONS.eye} ${state.privacyBlur ? 'Codes Hidden' : 'Hide Codes'}</span>
+                    <span class="nav-item-left">${state.privacyBlur ? ICONS.eyeOff : ICONS.eye} ${state.privacyBlur ? 'Secrets Hidden' : 'Hide Secrets'}</span>
                   </button>
                   <button class="nav-item" id="btn-tool-account">
-                    <span class="nav-item-left">${ICONS.user} Account & Logins</span>
+                    <span class="nav-item-left">${ICONS.user} Account Center</span>
                   </button>
                 </div>
               </div>
@@ -2316,7 +2685,7 @@
                     : `<div class="avatar-fallback">${escapeHtml(avatarInitial)}</div>`}
                   <div class="profile-meta">
                     <div class="profile-name">${escapeHtml(state.user.displayName || 'Account')}</div>
-                    <div class="profile-email">${escapeHtml(state.user.email || 'Manage linked logins')}</div>
+                    <div class="profile-email">${escapeHtml(state.user.email || 'Account Center')}</div>
                   </div>
                 </button>
                 <button class="btn btn-secondary" id="btn-signout" style="width:100%;font-size:12px;padding:8px 12px">
@@ -2332,66 +2701,94 @@
                     <button class="icon-btn menu-toggle" id="btn-open-drawer" aria-label="Open menu">${ICONS.menu}</button>
                     <div style="min-width:0">
                       <h1 class="page-title">${escapeHtml(viewTitle)}</h1>
-                      <p class="page-sub">${state.accounts.length} account${state.accounts.length === 1 ? '' : 's'} synced · 30s cycle <span class="font-mono" id="global-sec">${p30.remainingInt}s</span></p>
+                      <p class="page-sub">${isPw ? `${state.passwords.length} password${state.passwords.length === 1 ? '' : 's'} saved` : `${state.accounts.length} account${state.accounts.length === 1 ? '' : 's'} · 30s cycle <span class="font-mono" id="global-sec">${p30.remainingInt}s</span>`}</p>
                     </div>
                   </div>
 
                   <div class="topbar-actions">
                     <div class="search-wrap desktop">
                       ${ICONS.search}
-                      <input class="search-input" id="search-desktop" type="search" value="${escapeHtml(state.search)}" placeholder="Search vault… (/)" />
+                      <input class="search-input" id="search-desktop" type="search" value="${escapeHtml(state.search)}" placeholder="${isPw ? 'Search passwords… (/)' : 'Search vault… (/)'}" />
                     </div>
                     <div class="layout-switch">
                       <button class="layout-btn ${state.layout === 'grid' ? 'active' : ''}" id="btn-layout-grid" title="Grid view">${ICONS.grid}</button>
                       <button class="layout-btn ${state.layout === 'list' ? 'active' : ''}" id="btn-layout-list" title="List view">${ICONS.list}</button>
                     </div>
+                    <button class="icon-btn mobile-hide-btn" id="btn-mobile-hide" style="width:38px;height:38px;border:1px solid ${state.privacyBlur ? 'rgba(16,185,129,0.45)' : 'var(--border)'};background:${state.privacyBlur ? 'rgba(16,185,129,0.1)' : 'var(--surface)'};color:${state.privacyBlur ? '#6ee7b7' : '#cbd5e1'}" aria-label="Toggle hide secrets">${state.privacyBlur ? ICONS.eyeOff : ICONS.eye}</button>
                     <button class="btn btn-primary" id="btn-top-add">${ICONS.plus}<span>Add</span></button>
                   </div>
                 </div>
-                <div class="cycle-track">
-                  <div class="cycle-fill" id="cycle-fill" style="transform:scaleX(${p30.fraction})"></div>
-                </div>
+                ${!isPw ? `<div class="cycle-track"><div class="cycle-fill" id="cycle-fill" style="transform:scaleX(${p30.fraction})"></div></div>` : ''}
               </header>
 
               <div class="mobile-search">
                 <div class="search-wrap" style="width:100%">
                   ${ICONS.search}
-                  <input class="search-input" id="search-mobile" type="search" value="${escapeHtml(state.search)}" placeholder="Search issuer or account…" />
+                  <input class="search-input" id="search-mobile" type="search" value="${escapeHtml(state.search)}" placeholder="${isPw ? 'Search saved passwords…' : 'Search issuer or account…'}" />
                 </div>
               </div>
 
               <main class="vault-main">
-                ${state.loadingAccounts
-                  ? `<div style="color:var(--text-muted);font-size:14px;padding:24px 0">Loading your synced vault…</div>`
-                  : state.accounts.length === 0
-                    ? `
-                      <div class="empty-card">
-                        <div style="display:flex;justify-content:center"><div class="brand-icon xl">${brandImgHtml()}</div></div>
-                        <h2>Your secfactor vault is empty</h2>
-                        <p>Add your first two-factor authentication account to generate live TOTP codes synced with your Google account.</p>
-                        <div class="empty-actions">
-                          <button class="btn btn-primary" id="empty-add-manual">${ICONS.plus}<span>Add Manually</span></button>
-                          <button class="btn btn-secondary" id="empty-add-qr">${ICONS.qr}<span>Scan QR Code</span></button>
-                          <button class="btn btn-secondary" id="empty-import">${ICONS.archive}<span>Import Backup</span></button>
-                        </div>
-                      </div>
-                    `
-                    : list.length === 0
+                ${isPw
+                  ? (state.loadingPasswords
+                    ? `<div style="color:var(--text-muted);font-size:14px;padding:24px 0">Loading your saved passwords…</div>`
+                    : state.passwords.length === 0
                       ? `
-                        <div class="empty-card" style="max-width:420px">
-                          <h2>No matching accounts</h2>
-                          <p>Try clearing your search or switching back to All Accounts.</p>
-                          <button class="btn btn-secondary" id="btn-reset-filters">Reset filters</button>
+                        <div class="empty-card">
+                          <div style="display:flex;justify-content:center"><div class="monogram" style="width:56px;height:56px;border-radius:16px;background:rgba(14,165,233,0.15);color:#38bdf8">${ICONS.key}</div></div>
+                          <h2>No saved passwords yet</h2>
+                          <p>Store your logins, generate strong random passwords, and keep them synced with your secfactor account.</p>
+                          <div class="empty-actions">
+                            <button class="btn btn-primary" id="empty-add-pw">${ICONS.plus}<span>Add Password</span></button>
+                          </div>
                         </div>
                       `
-                      : `
-                        <div class="${state.layout === 'grid' ? 'accounts-grid' : 'accounts-list'}">
-                          ${list.map((acc) => renderAccountItem(acc, p30, p60)).join('')}
+                      : list.length === 0
+                        ? `
+                          <div class="empty-card" style="max-width:420px">
+                            <h2>No matching passwords</h2>
+                            <p>Try clearing your search or switching back to All Passwords.</p>
+                            <button class="btn btn-secondary" id="btn-reset-filters">Reset filters</button>
+                          </div>
+                        `
+                        : `<div class="${state.layout === 'grid' ? 'accounts-grid' : 'accounts-list'}">${list.map((pw) => renderPasswordItem(pw)).join('')}</div>`)
+                  : (state.loadingAccounts
+                    ? `<div style="color:var(--text-muted);font-size:14px;padding:24px 0">Loading your synced vault…</div>`
+                    : state.accounts.length === 0
+                      ? `
+                        <div class="empty-card">
+                          <div style="display:flex;justify-content:center"><div class="brand-icon xl">${brandImgHtml()}</div></div>
+                          <h2>Your secfactor vault is empty</h2>
+                          <p>Add your first two-factor authentication account to generate live TOTP codes synced with your account.</p>
+                          <div class="empty-actions">
+                            <button class="btn btn-primary" id="empty-add-manual">${ICONS.plus}<span>Add Manually</span></button>
+                            <button class="btn btn-secondary" id="empty-add-qr">${ICONS.qr}<span>Scan QR Code</span></button>
+                            <button class="btn btn-secondary" id="empty-import">${ICONS.archive}<span>Import Backup</span></button>
+                          </div>
                         </div>
-                      `}
+                      `
+                      : list.length === 0
+                        ? `
+                          <div class="empty-card" style="max-width:420px">
+                            <h2>No matching accounts</h2>
+                            <p>Try clearing your search or switching back to All Accounts.</p>
+                            <button class="btn btn-secondary" id="btn-reset-filters">Reset filters</button>
+                          </div>
+                        `
+                        : `
+                          <div class="${state.layout === 'grid' ? 'accounts-grid' : 'accounts-list'}">
+                            ${list.map((acc) => renderAccountItem(acc, p30, p60)).join('')}
+                          </div>
+                        `)}
               </main>
             </div>
           </div>
+          <nav class="mobile-bottom-nav" aria-label="Primary mobile navigation">
+            <button type="button" class="mbn-btn ${!isPw ? 'active' : ''}" data-section="totp">${ICONS.shield}<span>2FA</span></button>
+            <button type="button" class="mbn-btn ${isPw ? 'active' : ''}" data-section="passwords">${ICONS.key}<span>Passwords</span></button>
+            <button type="button" class="mbn-btn" id="mbn-add"><span style="color:var(--sky);display:inline-flex">${ICONS.plus}</span><span>Add</span></button>
+            <button type="button" class="mbn-btn" id="mbn-account">${ICONS.user}<span>Account</span></button>
+          </nav>
           ${renderModalHtml()}
         `;
 
@@ -2437,8 +2834,55 @@
           render();
         };
 
-        document.getElementById('btn-sidebar-add')?.addEventListener('click', () => openAdd('manual'));
-        document.getElementById('btn-top-add')?.addEventListener('click', () => openAdd('manual'));
+        const openAddPassword = (existing = null) => {
+          state.drawerOpen = false;
+          state.modal = {
+            type: 'password',
+            editingId: existing ? existing.id : null,
+            showPw: false,
+            genLen: 20,
+            saving: false,
+            error: null,
+            form: existing
+              ? {
+                  title: existing.title,
+                  username: existing.username,
+                  password: existing.password,
+                  website: existing.website,
+                  category: existing.category,
+                  notes: existing.notes,
+                  accentColor: existing.accentColor,
+                  pinned: existing.pinned,
+                }
+              : {
+                  title: '',
+                  username: '',
+                  password: '',
+                  website: '',
+                  category: 'General',
+                  notes: '',
+                  accentColor: ACCENT_COLORS[Math.floor(Math.random() * ACCENT_COLORS.length)],
+                  pinned: false,
+                },
+          };
+          render();
+        };
+
+        const openPrimaryAdd = () => (state.activeSection === 'passwords' ? openAddPassword(null) : openAdd('manual'));
+
+        appEl.querySelectorAll('[data-section]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.activeSection = btn.dataset.section;
+            state.filter = 'all';
+            state.drawerOpen = false;
+            render();
+          });
+        });
+
+        document.getElementById('btn-sidebar-add')?.addEventListener('click', openPrimaryAdd);
+        document.getElementById('btn-top-add')?.addEventListener('click', openPrimaryAdd);
+        document.getElementById('mbn-add')?.addEventListener('click', openPrimaryAdd);
+        document.getElementById('empty-add-pw')?.addEventListener('click', () => openAddPassword(null));
         document.getElementById('btn-tool-qr')?.addEventListener('click', () => openAdd('qr'));
         document.getElementById('empty-add-manual')?.addEventListener('click', () => openAdd('manual'));
         document.getElementById('empty-add-qr')?.addEventListener('click', () => openAdd('qr'));
@@ -2451,10 +2895,9 @@
           state.modal = { type: 'backup', tab: 'import', error: null, success: null, busy: false, fileName: '', fileText: '', needsPassphrase: false, pending: null };
           render();
         });
-        document.getElementById('btn-tool-privacy')?.addEventListener('click', () => {
-          state.privacyBlur = !state.privacyBlur;
-          render();
-        });
+        const togglePrivacy = () => { state.privacyBlur = !state.privacyBlur; render(); };
+        document.getElementById('btn-tool-privacy')?.addEventListener('click', togglePrivacy);
+        document.getElementById('btn-mobile-hide')?.addEventListener('click', togglePrivacy);
         const openAccountModal = () => {
           state.drawerOpen = false;
           state.modal = {
@@ -2478,6 +2921,43 @@
         };
         document.getElementById('btn-tool-account')?.addEventListener('click', openAccountModal);
         document.getElementById('btn-open-account')?.addEventListener('click', openAccountModal);
+        document.getElementById('mbn-account')?.addEventListener('click', openAccountModal);
+
+        // Password card events
+        appEl.querySelectorAll('[data-pw-reveal]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.pwReveal;
+            state.revealedPwIds[id] = !state.revealedPwIds[id];
+            render();
+          });
+        });
+        appEl.querySelectorAll('[data-pw-copy]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const pw = state.passwords.find((x) => x.id === btn.dataset.pwCopy);
+            if (!pw) return;
+            const field = btn.dataset.pwField;
+            void copyPasswordField(pw, field, field === 'username' ? pw.username : pw.password);
+          });
+        });
+        appEl.querySelectorAll('[data-pw-pin]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const pw = state.passwords.find((x) => x.id === btn.dataset.pwPin);
+            if (pw) void togglePasswordPin(pw);
+          });
+        });
+        appEl.querySelectorAll('[data-pw-edit]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const pw = state.passwords.find((x) => x.id === btn.dataset.pwEdit);
+            if (pw) openAddPassword(pw);
+          });
+        });
+        appEl.querySelectorAll('[data-pw-del]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const pw = state.passwords.find((x) => x.id === btn.dataset.pwDel);
+            if (pw) { state.modal = { type: 'deletePassword', entry: pw, deleting: false }; render(); }
+          });
+        });
+
         document.getElementById('btn-signout')?.addEventListener('click', () => void handleSignOut());
         document.getElementById('btn-layout-grid')?.addEventListener('click', () => { state.layout = 'grid'; render(); });
         document.getElementById('btn-layout-list')?.addEventListener('click', () => { state.layout = 'list'; render(); });
@@ -2943,6 +3423,102 @@
                   <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
                     <button type="button" class="btn btn-secondary" id="btn-account-signout" style="font-size:12px;padding:8px 12px">${ICONS.logout}<span>Sign out</span></button>
                     <button type="button" class="btn btn-ghost" id="btn-account-done" style="font-size:13px">Done</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        if (m.type === 'password') {
+          const f = m.form;
+          const strength = getPasswordStrength(f.password);
+          return `
+            <div class="modal-backdrop" id="modal-backdrop">
+              <div class="modal-panel" role="dialog" aria-modal="true" style="display:flex;flex-direction:column;max-height:92dvh">
+                <div class="modal-head" style="flex-shrink:0">
+                  <div>
+                    <h2>${m.editingId ? 'Edit Password' : 'Add Password'}</h2>
+                    <p>Synced privately to your secfactor account.</p>
+                  </div>
+                  <button class="icon-btn" id="modal-close" aria-label="Close">${ICONS.x}</button>
+                </div>
+                <form id="form-password" class="modal-body" style="overflow-y:auto">
+                  ${m.error ? `<div class="alert error" role="alert">${escapeHtml(m.error)}</div>` : ''}
+                  <div class="field-grid-2">
+                    <div>
+                      <label class="field-label" for="pw-title">Title *</label>
+                      <input class="input" id="pw-title" type="text" maxlength="${LIMITS.PW_TITLE_MAX}" value="${escapeHtml(f.title)}" placeholder="e.g. GitHub, Bank" required />
+                    </div>
+                    <div>
+                      <label class="field-label" for="pw-category">Category</label>
+                      <select class="select" id="pw-category">
+                        ${CATEGORIES.map((c) => `<option value="${escapeHtml(c)}" ${f.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+                      </select>
+                    </div>
+                  </div>
+                  <div>
+                    <label class="field-label" for="pw-username">Username or Email</label>
+                    <input class="input" id="pw-username" type="text" maxlength="${LIMITS.PW_USERNAME_MAX}" value="${escapeHtml(f.username)}" placeholder="you@example.com" autocomplete="off" />
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:8px">
+                    <div class="field-label" style="margin-bottom:0">
+                      <label for="pw-value">Password *</label>
+                      <div style="display:flex;align-items:center;gap:8px">
+                        <span id="pw-gen-len-label" class="font-mono" style="font-size:11px;color:var(--text-dim)">${m.genLen} chars</span>
+                        <input id="pw-gen-len" type="range" min="10" max="40" value="${m.genLen}" style="width:68px" />
+                        <button type="button" class="preset-btn" id="btn-gen-pw" style="display:inline-flex;align-items:center;gap:4px;color:#7dd3fc">${ICONS.refresh}<span>Generate</span></button>
+                      </div>
+                    </div>
+                    <div class="secret-wrap">
+                      <input class="input" id="pw-value" type="${m.showPw ? 'text' : 'password'}" maxlength="${LIMITS.PW_VALUE_MAX}" value="${escapeHtml(f.password)}" placeholder="Enter or generate password" required autocomplete="new-password" />
+                      <button type="button" class="icon-btn secret-eye" id="btn-pw-toggle-show">${m.showPw ? ICONS.eyeOff : ICONS.eye}</button>
+                    </div>
+                    <div id="pw-strength-wrap" style="display:${f.password ? 'flex' : 'none'};align-items:center;gap:8px">
+                      <div class="pw-strength-track"><div class="pw-strength-bar" id="pw-strength-bar" style="width:${strength.pct}%;background:${strength.color}"></div></div>
+                      <span id="pw-strength-label" style="font-size:11px;color:var(--text-muted);white-space:nowrap">${escapeHtml(strength.label)}</span>
+                    </div>
+                  </div>
+                  <div>
+                    <label class="field-label" for="pw-website">Website URL</label>
+                    <input class="input" id="pw-website" type="text" maxlength="${LIMITS.PW_WEBSITE_MAX}" value="${escapeHtml(f.website)}" placeholder="https://example.com" />
+                  </div>
+                  <div>
+                    <label class="field-label" for="pw-notes">Notes</label>
+                    <textarea class="textarea" id="pw-notes" rows="2" maxlength="${LIMITS.PW_NOTES_MAX}" placeholder="Security hints or recovery info…" style="font-family:inherit;font-size:13px">${escapeHtml(f.notes)}</textarea>
+                  </div>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+                    <div class="swatches">
+                      ${ACCENT_COLORS.map((col) => `<button type="button" class="swatch ${f.accentColor === col ? 'active' : ''}" data-pw-color="${col}" style="background:${col}" aria-label="${col}"></button>`).join('')}
+                    </div>
+                    <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;cursor:pointer">
+                      <input type="checkbox" id="pw-pinned" ${f.pinned ? 'checked' : ''} /> Pin to top
+                    </label>
+                  </div>
+                  <div class="modal-foot">
+                    <button type="button" class="btn btn-secondary" id="btn-pw-cancel">Cancel</button>
+                    <button type="submit" class="btn btn-primary" ${m.saving ? 'disabled' : ''}>${m.saving ? 'Saving…' : (m.editingId ? 'Save Changes' : 'Save Password')}</button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          `;
+        }
+
+        if (m.type === 'deletePassword') {
+          return `
+            <div class="modal-backdrop" id="modal-backdrop">
+              <div class="modal-panel sm" role="dialog" aria-modal="true">
+                <div class="modal-body" style="padding:24px">
+                  <div style="display:flex;justify-content:space-between;align-items:flex-start">
+                    <div class="monogram" style="background:rgba(239,68,68,0.12);color:#f87171">${ICONS.trash}</div>
+                    <button class="icon-btn" id="modal-close" aria-label="Close">${ICONS.x}</button>
+                  </div>
+                  <h2 style="margin:6px 0 0;font-size:18px;color:#fff">Remove ${escapeHtml(m.entry.title)}?</h2>
+                  <p style="margin:0;font-size:14px;line-height:1.55;color:var(--text-muted)">This saved login will be permanently removed from your synced password vault.</p>
+                  <div class="modal-foot" style="border-top:none;padding-top:8px">
+                    <button type="button" class="btn btn-secondary" id="btn-cancel-pw-del">Cancel</button>
+                    <button type="button" class="btn btn-danger" id="btn-confirm-pw-del" ${m.deleting ? 'disabled' : ''}>${m.deleting ? 'Removing…' : 'Remove'}</button>
                   </div>
                 </div>
               </div>
@@ -3456,6 +4032,77 @@
           });
         }
 
+        if (m.type === 'password') {
+          const f = m.form;
+          const updateStrength = () => {
+            const st = getPasswordStrength(f.password);
+            const wrap = document.getElementById('pw-strength-wrap');
+            const bar = document.getElementById('pw-strength-bar');
+            const lbl = document.getElementById('pw-strength-label');
+            if (wrap) wrap.style.display = f.password ? 'flex' : 'none';
+            if (bar) { bar.style.width = `${st.pct}%`; bar.style.background = st.color; }
+            if (lbl) lbl.textContent = st.label;
+          };
+          document.getElementById('pw-title')?.addEventListener('input', (e) => { f.title = e.target.value; });
+          document.getElementById('pw-category')?.addEventListener('change', (e) => { f.category = e.target.value; });
+          document.getElementById('pw-username')?.addEventListener('input', (e) => { f.username = e.target.value; });
+          document.getElementById('pw-value')?.addEventListener('input', (e) => { f.password = e.target.value; updateStrength(); });
+          document.getElementById('pw-website')?.addEventListener('input', (e) => { f.website = e.target.value; });
+          document.getElementById('pw-notes')?.addEventListener('input', (e) => { f.notes = e.target.value; });
+          document.getElementById('pw-pinned')?.addEventListener('change', (e) => { f.pinned = e.target.checked; });
+          document.getElementById('pw-gen-len')?.addEventListener('input', (e) => {
+            m.genLen = Number(e.target.value);
+            const l = document.getElementById('pw-gen-len-label');
+            if (l) l.textContent = `${m.genLen} chars`;
+          });
+          document.getElementById('btn-gen-pw')?.addEventListener('click', () => {
+            f.password = generateStrongPassword(m.genLen);
+            m.showPw = true;
+            m.error = null;
+            render();
+          });
+          document.getElementById('btn-pw-toggle-show')?.addEventListener('click', () => {
+            m.showPw = !m.showPw;
+            render();
+          });
+          appEl.querySelectorAll('[data-pw-color]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              f.accentColor = btn.dataset.pwColor;
+              render();
+            });
+          });
+          document.getElementById('btn-pw-cancel')?.addEventListener('click', closeModal);
+          document.getElementById('form-password')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const clean = sanitizePasswordInput(f);
+            const errMsg = validatePasswordInput(clean);
+            if (errMsg) { m.error = errMsg; render(); return; }
+            m.saving = true; m.error = null; render();
+            try {
+              await savePasswordEntry(clean, m.editingId);
+              closeModal();
+            } catch (err) {
+              m.error = err instanceof Error ? err.message : 'Could not save password.';
+              m.saving = false;
+              render();
+            }
+          });
+        }
+
+        if (m.type === 'deletePassword') {
+          document.getElementById('btn-cancel-pw-del')?.addEventListener('click', closeModal);
+          document.getElementById('btn-confirm-pw-del')?.addEventListener('click', async () => {
+            m.deleting = true; render();
+            try {
+              await deletePasswordEntry(m.entry);
+              closeModal();
+            } catch (err) {
+              showToast(err.message, 'error');
+              closeModal();
+            }
+          });
+        }
+
         if (m.type === 'delete') {
           document.getElementById('btn-cancel-del')?.addEventListener('click', closeModal);
           document.getElementById('btn-confirm-del')?.addEventListener('click', async () => {
@@ -3542,6 +4189,7 @@
       async function handleSignOut() {
         if (state.user?.uid) clearSessionUnlocked(state.user.uid);
         if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
+        if (unsubscribePasswords) { unsubscribePasswords(); unsubscribePasswords = null; }
         await signOut(auth);
         state.filter = 'all';
         state.search = '';
@@ -3582,8 +4230,10 @@
         const uid = auth?.currentUser?.uid;
         if (!uid || !state.secondaryPinHash) return;
         if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
+        if (unsubscribePasswords) { unsubscribePasswords(); unsubscribePasswords = null; }
         clearSessionUnlocked(uid);
         state.accounts = [];
+        state.passwords = [];
         state.codes = {};
         state.vaultUnlocked = false;
         state.pinUnlockError = null;
@@ -3605,14 +4255,17 @@
 
         state.deletingAccount = true;
         if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
+        if (unsubscribePasswords) { unsubscribePasswords(); unsubscribePasswords = null; }
         try {
-          while (true) {
-            const q = query(collection(db, 'users', targetUid, 'accounts'), where('userId', '==', targetUid), limit(100));
-            const snap = await getDocs(q);
-            if (snap.empty) break;
-            const batch = writeBatch(db);
-            snap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
-            await batch.commit();
+          for (const subName of ['accounts', 'passwords']) {
+            while (true) {
+              const q = query(collection(db, 'users', targetUid, subName), where('userId', '==', targetUid), limit(100));
+              const snap = await getDocs(q);
+              if (snap.empty) break;
+              const batch = writeBatch(db);
+              snap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
+              await batch.commit();
+            }
           }
 
           await deleteDoc(doc(db, 'users', targetUid));
@@ -3630,6 +4283,7 @@
           }
 
           state.accounts = [];
+          state.passwords = [];
           state.codes = {};
           state.filter = 'all';
           state.search = '';
@@ -3673,6 +4327,7 @@
           state.profileReady = true;
           if (state.vaultUnlocked) {
             attachAccountsListener(uid);
+            attachPasswordsListener(uid);
           } else {
             render();
           }
@@ -3717,11 +4372,122 @@
           },
           (err) => {
             state.loadingAccounts = false;
+            if (state.deletingAccount) return;
             const wrapped = handleFirestoreError(err, OperationType.LIST, `users/${uid}/accounts`);
             showToast(wrapped.message, 'error');
             render();
           }
         );
+      }
+
+      function attachPasswordsListener(uid) {
+        if (unsubscribePasswords) unsubscribePasswords();
+        state.loadingPasswords = true;
+        const q = query(collection(db, 'users', uid, 'passwords'), where('userId', '==', uid), limit(100));
+        unsubscribePasswords = onSnapshot(
+          q,
+          (snap) => {
+            state.passwords = snap.docs
+              .map((d) => {
+                const data = d.data();
+                return {
+                  id: d.id,
+                  userId: String(data.userId),
+                  title: String(data.title),
+                  username: String(data.username || ''),
+                  password: String(data.password || ''),
+                  website: String(data.website || ''),
+                  category: String(data.category || 'General'),
+                  notes: String(data.notes || ''),
+                  accentColor: String(data.accentColor || '#06b6d4'),
+                  pinned: Boolean(data.pinned),
+                };
+              })
+              .sort((a, b) => (a.pinned !== b.pinned ? (a.pinned ? -1 : 1) : a.title.localeCompare(b.title)));
+            state.loadingPasswords = false;
+            render();
+          },
+          (err) => {
+            state.loadingPasswords = false;
+            if (state.deletingAccount) return;
+            const wrapped = handleFirestoreError(err, OperationType.LIST, `users/${uid}/passwords`);
+            showToast(wrapped.message, 'error');
+            render();
+          }
+        );
+      }
+
+      async function savePasswordEntry(clean, existingId) {
+        const uid = state.user?.uid;
+        if (!uid) throw new Error('Not signed in');
+        if (existingId) {
+          try {
+            await updateDoc(doc(db, 'users', uid, 'passwords', existingId), {
+              ...clean,
+              updatedAt: serverTimestamp(),
+            });
+            showToast(`Updated ${clean.title}`);
+          } catch (err) {
+            throw handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/passwords/${existingId}`);
+          }
+        } else {
+          const newId = generatePasswordId();
+          try {
+            await setDoc(doc(db, 'users', uid, 'passwords', newId), {
+              userId: uid,
+              ...clean,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            showToast(`Saved ${clean.title}`);
+          } catch (err) {
+            throw handleFirestoreError(err, OperationType.CREATE, `users/${uid}/passwords/${newId}`);
+          }
+        }
+      }
+
+      async function togglePasswordPin(entry) {
+        const uid = state.user?.uid;
+        if (!uid) return;
+        try {
+          await updateDoc(doc(db, 'users', uid, 'passwords', entry.id), {
+            pinned: !entry.pinned,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          const wrapped = handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/passwords/${entry.id}`);
+          showToast(wrapped.message, 'error');
+        }
+      }
+
+      async function deletePasswordEntry(entry) {
+        const uid = state.user?.uid;
+        if (!uid) return;
+        try {
+          await deleteDoc(doc(db, 'users', uid, 'passwords', entry.id));
+          showToast(`Removed ${entry.title}`, 'info');
+        } catch (err) {
+          throw handleFirestoreError(err, OperationType.DELETE, `users/${uid}/passwords/${entry.id}`);
+        }
+      }
+
+      async function copyPasswordField(entry, field, value) {
+        if (!value) return;
+        try {
+          await navigator.clipboard.writeText(value);
+          const key = `${entry.id}:${field}`;
+          state.copiedPwKey = key;
+          showToast(`Copied ${entry.title} ${field}`);
+          render();
+          setTimeout(() => {
+            if (state.copiedPwKey === key) {
+              state.copiedPwKey = null;
+              render();
+            }
+          }, 1800);
+        } catch {
+          showToast('Clipboard copy blocked by browser', 'error');
+        }
       }
 
       async function saveAccount(clean, existingId) {
@@ -4023,9 +4789,12 @@
             state.pinCooldownUntil = 0;
             if (!nextUser) {
               if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
+              if (unsubscribePasswords) { unsubscribePasswords(); unsubscribePasswords = null; }
               state.accounts = [];
+              state.passwords = [];
               state.codes = {};
               state.loadingAccounts = false;
+              state.loadingPasswords = false;
               render();
             } else {
               render();

@@ -57,3 +57,29 @@ export interface DecryptedBackupAccount {
   accentColor?: string;
   pinned?: boolean;
 }
+
+export interface PasswordEntry {
+  id: string;
+  userId: string;
+  title: string;
+  username: string;
+  password: string;
+  website: string;
+  category: string;
+  notes: string;
+  accentColor: string;
+  pinned: boolean;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export interface PasswordEntryInput {
+  title: string;
+  username: string;
+  password: string;
+  website: string;
+  category: string;
+  notes: string;
+  accentColor: string;
+  pinned: boolean;
+}

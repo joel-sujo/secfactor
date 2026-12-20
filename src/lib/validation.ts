@@ -1,4 +1,10 @@
-import type { TotpAccountInput, TotpAlgorithm, TotpDigits, TotpPeriod } from '../types';
+import type {
+  PasswordEntryInput,
+  TotpAccountInput,
+  TotpAlgorithm,
+  TotpDigits,
+  TotpPeriod,
+} from '../types';
 
 // Constants synchronized verbatim with firebase-blueprint.json and firestore.rules
 export const FIELD_LIMITS = {
@@ -15,6 +21,11 @@ export const FIELD_LIMITS = {
   CATEGORY_MIN: 1,
   CATEGORY_MAX: 40,
   NOTES_MAX: 300,
+  PW_TITLE_MAX: 80,
+  PW_USERNAME_MAX: 120,
+  PW_VALUE_MAX: 256,
+  PW_WEBSITE_MAX: 300,
+  PW_NOTES_MAX: 500,
 } as const;
 
 export const REGEX_PATTERNS = {
@@ -141,4 +152,93 @@ export function sanitizeUserField(value: string, maxLen: number): string {
 
 export function isValidDocumentId(id: string): boolean {
   return id.length >= 1 && id.length <= FIELD_LIMITS.UID_MAX && REGEX_PATTERNS.ID.test(id);
+}
+
+export function sanitizePasswordInput(raw: PasswordEntryInput): PasswordEntryInput {
+  return {
+    title: raw.title.trim().slice(0, FIELD_LIMITS.PW_TITLE_MAX),
+    username: raw.username.trim().slice(0, FIELD_LIMITS.PW_USERNAME_MAX),
+    password: raw.password.slice(0, FIELD_LIMITS.PW_VALUE_MAX),
+    website: raw.website.trim().slice(0, FIELD_LIMITS.PW_WEBSITE_MAX),
+    category: (raw.category.trim() || 'General').slice(0, FIELD_LIMITS.CATEGORY_MAX),
+    notes: raw.notes.trim().slice(0, FIELD_LIMITS.PW_NOTES_MAX),
+    accentColor: REGEX_PATTERNS.HEX_COLOR.test(raw.accentColor)
+      ? raw.accentColor
+      : ACCENT_COLORS[0],
+    pinned: Boolean(raw.pinned),
+  };
+}
+
+export function validatePasswordInput(input: PasswordEntryInput): string | null {
+  if (input.title.length < 1 || input.title.length > FIELD_LIMITS.PW_TITLE_MAX) {
+    return `Title must be between 1 and ${FIELD_LIMITS.PW_TITLE_MAX} characters.`;
+  }
+  if (input.username.length > FIELD_LIMITS.PW_USERNAME_MAX) {
+    return `Username cannot exceed ${FIELD_LIMITS.PW_USERNAME_MAX} characters.`;
+  }
+  if (input.password.length < 1 || input.password.length > FIELD_LIMITS.PW_VALUE_MAX) {
+    return `Password must be between 1 and ${FIELD_LIMITS.PW_VALUE_MAX} characters.`;
+  }
+  if (input.website.length > FIELD_LIMITS.PW_WEBSITE_MAX) {
+    return `Website URL cannot exceed ${FIELD_LIMITS.PW_WEBSITE_MAX} characters.`;
+  }
+  if (input.category.length < 1 || input.category.length > FIELD_LIMITS.CATEGORY_MAX) {
+    return `Category must be between 1 and ${FIELD_LIMITS.CATEGORY_MAX} characters.`;
+  }
+  if (input.notes.length > FIELD_LIMITS.PW_NOTES_MAX) {
+    return `Notes cannot exceed ${FIELD_LIMITS.PW_NOTES_MAX} characters.`;
+  }
+  if (!REGEX_PATTERNS.HEX_COLOR.test(input.accentColor)) {
+    return 'Accent color must be a valid hex code.';
+  }
+  return null;
+}
+
+export function getSafeExternalUrl(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.href;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function generateStrongPassword(
+  length = 20,
+  opts: { upper?: boolean; lower?: boolean; digits?: boolean; symbols?: boolean } = {}
+): string {
+  const upper = opts.upper !== false ? 'ABCDEFGHJKLMNPQRSTUVWXYZ' : '';
+  const lower = opts.lower !== false ? 'abcdefghijkmnopqrstuvwxyz' : '';
+  const digits = opts.digits !== false ? '23456789' : '';
+  const symbols = opts.symbols !== false ? '!@#$%^&*()-_=+[]{}?' : '';
+  const pool = upper + lower + digits + symbols || 'abcdefghijkmnopqrstuvwxyz23456789';
+  const clamped = Math.max(8, Math.min(64, Math.floor(length)));
+  const buf = new Uint32Array(clamped);
+  crypto.getRandomValues(buf);
+  let out = '';
+  for (let i = 0; i < clamped; i++) {
+    out += pool[buf[i] % pool.length];
+  }
+  return out;
+}
+
+export function getPasswordStrength(value: string): { label: string; score: number; tone: string } {
+  if (!value) return { label: '', score: 0, tone: 'bg-slate-700' };
+  let score = 0;
+  if (value.length >= 8) score += 1;
+  if (value.length >= 12) score += 1;
+  if (value.length >= 16) score += 1;
+  if (/[a-z]/.test(value) && /[A-Z]/.test(value)) score += 1;
+  if (/\d/.test(value)) score += 1;
+  if (/[^a-zA-Z0-9]/.test(value)) score += 1;
+  if (score <= 2) return { label: 'Weak', score: 1, tone: 'bg-red-500' };
+  if (score <= 4) return { label: 'Fair', score: 2, tone: 'bg-amber-400' };
+  if (score === 5) return { label: 'Strong', score: 3, tone: 'bg-sky-400' };
+  return { label: 'Very strong', score: 4, tone: 'bg-emerald-400' };
 }

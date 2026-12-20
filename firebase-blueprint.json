@@ -146,6 +146,86 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PasswordEntry": {
+      "title": "Saved Password Entry",
+      "description": "A saved login/password record owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Service or login label."
+        },
+        "username": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Username or email associated with this login."
+        },
+        "password": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "description": "Stored password value."
+        },
+        "website": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional website URL (http or https)."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Organizational category label."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Optional notes or recovery hints."
+        },
+        "accentColor": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Hex color accent for the monogram badge."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether this password entry is pinned to the top."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when entry was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when entry was last modified."
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "username",
+        "password",
+        "website",
+        "category",
+        "notes",
+        "accentColor",
+        "pinned",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -156,6 +236,10 @@
     "/users/{userId}/accounts/{accountId}": {
       "schema": { "$ref": "#/entities/TotpAccount" },
       "description": "Private subcollection of 2FA TOTP accounts belonging strictly to {userId}."
+    },
+    "/users/{userId}/passwords/{passwordId}": {
+      "schema": { "$ref": "#/entities/PasswordEntry" },
+      "description": "Private subcollection of saved passwords belonging strictly to {userId}."
     }
   }
 }

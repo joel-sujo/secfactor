@@ -28,6 +28,7 @@ import {
   Eye,
   EyeOff,
   Folder,
+  KeyRound,
   LayoutGrid,
   List,
   LogOut,
@@ -37,11 +38,12 @@ import {
   QrCode,
   Search,
   Shield,
+  Trash2,
   UserCog,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { TotpAccount, TotpAccountInput } from './types';
+import type { PasswordEntry, PasswordEntryInput, TotpAccount, TotpAccountInput } from './types';
 import {
   auth,
   db,
@@ -55,8 +57,10 @@ import {
   DEFAULT_CATEGORIES,
   FIELD_LIMITS,
   sanitizeAccountInput,
+  sanitizePasswordInput,
   sanitizeUserField,
   validateAccountInput,
+  validatePasswordInput,
 } from './lib/validation';
 import { AccountCard } from './components/AccountCard';
 import { AccountModal } from './components/AccountModal';
@@ -65,6 +69,8 @@ import { BackupModal } from './components/BackupModal';
 import { BrandMark } from './components/BrandMark';
 import { DeleteModal } from './components/DeleteModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { PasswordCard } from './components/PasswordCard';
+import { PasswordModal } from './components/PasswordModal';
 import { QrExportModal } from './components/QrExportModal';
 import { SecondaryLockView } from './components/SecondaryLockView';
 import { SignInView } from './components/SignInView';
@@ -89,6 +95,13 @@ function generateAccountId(): string {
   return `acc_${hex}`;
 }
 
+function generatePasswordId(): string {
+  const randomBytes = new Uint8Array(12);
+  crypto.getRandomValues(randomBytes);
+  const hex = Array.from(randomBytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `pwd_${hex}`;
+}
+
 function SecfactorApp() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
@@ -101,8 +114,11 @@ function SecfactorApp() {
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
 
+  const [activeSection, setActiveSection] = useState<'totp' | 'passwords'>('totp');
   const [accounts, setAccounts] = useState<TotpAccount[]>([]);
   const [loadingAccounts, setLoadingAccounts] = useState(false);
+  const [passwords, setPasswords] = useState<PasswordEntry[]>([]);
+  const [loadingPasswords, setLoadingPasswords] = useState(false);
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [now, setNow] = useState(() => Date.now());
 
@@ -115,6 +131,10 @@ function SecfactorApp() {
   const [accountModalOpen, setAccountModalOpen] = useState(false);
   const [accountModalTab, setAccountModalTab] = useState<'manual' | 'qr' | 'uri'>('manual');
   const [editingAccount, setEditingAccount] = useState<TotpAccount | null>(null);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [editingPassword, setEditingPassword] = useState<PasswordEntry | null>(null);
+  const [deletePasswordTarget, setDeletePasswordTarget] = useState<PasswordEntry | null>(null);
+  const [deletingPassword, setDeletingPassword] = useState(false);
   const [qrAccount, setQrAccount] = useState<TotpAccount | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TotpAccount | null>(null);
   const [backupOpen, setBackupOpen] = useState(false);
@@ -122,6 +142,7 @@ function SecfactorApp() {
   const [, setUserRefreshTick] = useState(0);
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedPasswordKey, setCopiedPasswordKey] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [asyncError, setAsyncError] = useState<Error | null>(null);
 
@@ -153,8 +174,10 @@ function SecfactorApp() {
       setAuthReady(true);
       if (!nextUser) {
         setAccounts([]);
+        setPasswords([]);
         setCodes({});
         setLoadingAccounts(false);
+        setLoadingPasswords(false);
       }
     });
     return unsubscribe;
@@ -285,6 +308,59 @@ function SecfactorApp() {
     return unsubscribe;
   }, [authReady, uid, profileReady, vaultUnlocked]);
 
+  // Live Firestore subscription for user's saved passwords (only after secondary password unlock)
+  useEffect(() => {
+    if (!authReady || !uid || !profileReady || !vaultUnlocked || deletingAccountRef.current) return;
+
+    setLoadingPasswords(true);
+    const collectionPath = `users/${uid}/passwords`;
+    const passwordsQuery = query(
+      collection(db, 'users', uid, 'passwords'),
+      where('userId', '==', uid),
+      limit(100)
+    );
+
+    const unsubscribe = onSnapshot(
+      passwordsQuery,
+      (snapshot) => {
+        const list: PasswordEntry[] = snapshot.docs.map((docSnap) => {
+          const data = docSnap.data();
+          return {
+            id: docSnap.id,
+            userId: String(data.userId),
+            title: String(data.title),
+            username: String(data.username ?? ''),
+            password: String(data.password ?? ''),
+            website: String(data.website ?? ''),
+            category: String(data.category ?? 'General'),
+            notes: String(data.notes ?? ''),
+            accentColor: String(data.accentColor ?? '#06b6d4'),
+            pinned: Boolean(data.pinned),
+            createdAt: data.createdAt as Timestamp,
+            updatedAt: data.updatedAt as Timestamp,
+          };
+        });
+        list.sort((a, b) => {
+          if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+          return a.title.localeCompare(b.title);
+        });
+        setPasswords(list);
+        setLoadingPasswords(false);
+      },
+      (error) => {
+        setLoadingPasswords(false);
+        if (deletingAccountRef.current) return;
+        try {
+          handleFirestoreError(error, OperationType.LIST, collectionPath);
+        } catch (wrapped) {
+          setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+
+    return unsubscribe;
+  }, [authReady, uid, profileReady, vaultUnlocked]);
+
   // Smooth wall-clock ticker for countdown rings
   useEffect(() => {
     if (!user) return;
@@ -337,6 +413,8 @@ function SecfactorApp() {
       if (
         event.key === '/' &&
         !accountModalOpen &&
+        !passwordModalOpen &&
+        !deletePasswordTarget &&
         !backupOpen &&
         !accountSettingsOpen &&
         !qrAccount &&
@@ -351,7 +429,7 @@ function SecfactorApp() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [accountModalOpen, backupOpen, accountSettingsOpen, qrAccount, deleteTarget]);
+  }, [accountModalOpen, passwordModalOpen, deletePasswordTarget, backupOpen, accountSettingsOpen, qrAccount, deleteTarget]);
 
   const handleSignIn = async (providerKey: 'google' | 'github') => {
     setAuthError(null);
@@ -418,6 +496,7 @@ function SecfactorApp() {
     if (!uid || !secondaryPinHash) return;
     clearSessionUnlocked(uid);
     setAccounts([]);
+    setPasswords([]);
     setCodes({});
     setVaultUnlocked(false);
   };
@@ -442,18 +521,20 @@ function SecfactorApp() {
 
     deletingAccountRef.current = true;
     try {
-      // Delete all accounts subcollection docs in batches of 100
-      while (true) {
-        const q = query(
-          collection(db, 'users', targetUid, 'accounts'),
-          where('userId', '==', targetUid),
-          limit(100)
-        );
-        const snap = await getDocs(q);
-        if (snap.empty) break;
-        const batch = writeBatch(db);
-        snap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
-        await batch.commit();
+      // Delete all 2FA accounts and saved passwords in batches of 100
+      for (const subName of ['accounts', 'passwords'] as const) {
+        while (true) {
+          const q = query(
+            collection(db, 'users', targetUid, subName),
+            where('userId', '==', targetUid),
+            limit(100)
+          );
+          const snap = await getDocs(q);
+          if (snap.empty) break;
+          const batch = writeBatch(db);
+          snap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
+          await batch.commit();
+        }
       }
 
       // Delete user profile document
@@ -474,6 +555,7 @@ function SecfactorApp() {
       }
 
       setAccounts([]);
+      setPasswords([]);
       setCodes({});
       setFilter('all');
       setSearchQuery('');
@@ -621,6 +703,101 @@ function SecfactorApp() {
     }
   };
 
+  const handleSavePassword = async (rawInput: PasswordEntryInput, existingId?: string) => {
+    if (!uid) return;
+    const sanitized = sanitizePasswordInput(rawInput);
+    const validationErr = validatePasswordInput(sanitized);
+    if (validationErr) throw new Error(validationErr);
+
+    if (existingId) {
+      const path = `users/${uid}/passwords/${existingId}`;
+      try {
+        await updateDoc(doc(db, 'users', uid, 'passwords', existingId), {
+          title: sanitized.title,
+          username: sanitized.username,
+          password: sanitized.password,
+          website: sanitized.website,
+          category: sanitized.category,
+          notes: sanitized.notes,
+          accentColor: sanitized.accentColor,
+          pinned: sanitized.pinned,
+          updatedAt: serverTimestamp(),
+        });
+        showToast(`Updated ${sanitized.title}`);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      }
+    } else {
+      const newId = generatePasswordId();
+      const path = `users/${uid}/passwords/${newId}`;
+      try {
+        await setDoc(doc(db, 'users', uid, 'passwords', newId), {
+          userId: uid,
+          title: sanitized.title,
+          username: sanitized.username,
+          password: sanitized.password,
+          website: sanitized.website,
+          category: sanitized.category,
+          notes: sanitized.notes,
+          accentColor: sanitized.accentColor,
+          pinned: sanitized.pinned,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        showToast(`Saved ${sanitized.title}`);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, path);
+      }
+    }
+  };
+
+  const handleTogglePasswordPin = async (entry: PasswordEntry) => {
+    if (!uid) return;
+    const path = `users/${uid}/passwords/${entry.id}`;
+    try {
+      await updateDoc(doc(db, 'users', uid, 'passwords', entry.id), {
+        pinned: !entry.pinned,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
+  };
+
+  const handleDeletePasswordConfirm = async (entry: PasswordEntry) => {
+    if (!uid) return;
+    const path = `users/${uid}/passwords/${entry.id}`;
+    setDeletingPassword(true);
+    try {
+      await deleteDoc(doc(db, 'users', uid, 'passwords', entry.id));
+      setDeletePasswordTarget(null);
+      showToast(`Removed ${entry.title}`, 'info');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, path);
+    } finally {
+      setDeletingPassword(false);
+    }
+  };
+
+  const handleCopyPasswordField = async (
+    entry: PasswordEntry,
+    field: 'username' | 'password',
+    value: string
+  ) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      const key = `${entry.id}:${field}`;
+      setCopiedPasswordKey(key);
+      showToast(`Copied ${entry.title} ${field}`);
+      window.setTimeout(() => {
+        setCopiedPasswordKey((cur) => (cur === key ? null : cur));
+      }, 1800);
+    } catch {
+      showToast('Clipboard copy blocked by browser', 'error');
+    }
+  };
+
   const openAddModal = (tab: 'manual' | 'qr' | 'uri' = 'manual') => {
     setEditingAccount(null);
     setAccountModalTab(tab);
@@ -628,16 +805,24 @@ function SecfactorApp() {
     setMobileMenuOpen(false);
   };
 
+  const openAddPasswordModal = () => {
+    setEditingPassword(null);
+    setPasswordModalOpen(true);
+    setMobileMenuOpen(false);
+  };
+
+  const activeItems = activeSection === 'totp' ? accounts : passwords;
+
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = {
-      all: accounts.length,
-      pinned: accounts.filter((a) => a.pinned).length,
+      all: activeItems.length,
+      pinned: activeItems.filter((a) => a.pinned).length,
     };
     for (const cat of DEFAULT_CATEGORIES) {
-      counts[cat] = accounts.filter((a) => a.category === cat).length;
+      counts[cat] = activeItems.filter((a) => a.category === cat).length;
     }
     return counts;
-  }, [accounts]);
+  }, [activeItems]);
 
   const filteredAccounts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -653,6 +838,22 @@ function SecfactorApp() {
       );
     });
   }, [accounts, filter, searchQuery]);
+
+  const filteredPasswords = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return passwords.filter((pw) => {
+      if (filter === 'pinned' && !pw.pinned) return false;
+      if (filter !== 'all' && filter !== 'pinned' && pw.category !== filter) return false;
+      if (!q) return true;
+      return (
+        pw.title.toLowerCase().includes(q) ||
+        pw.username.toLowerCase().includes(q) ||
+        pw.website.toLowerCase().includes(q) ||
+        pw.category.toLowerCase().includes(q) ||
+        pw.notes.toLowerCase().includes(q)
+      );
+    });
+  }, [passwords, filter, searchQuery]);
 
   const globalProgress = getPeriodProgress(30, now);
 
@@ -722,19 +923,57 @@ function SecfactorApp() {
           </button>
         </div>
 
+        {/* Section Switcher: 2FA Codes vs Passwords */}
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#08101e] border border-slate-800/80 p-1">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSection('totp');
+              setFilter('all');
+              setMobileMenuOpen(false);
+            }}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition-colors ${
+              activeSection === 'totp'
+                ? 'bg-[#12223d] text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Shield className="h-3.5 w-3.5 text-cyan-400" />
+            2FA Codes
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveSection('passwords');
+              setFilter('all');
+              setMobileMenuOpen(false);
+            }}
+            className={`inline-flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-xs font-semibold transition-colors ${
+              activeSection === 'passwords'
+                ? 'bg-[#12223d] text-white'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <KeyRound className="h-3.5 w-3.5 text-sky-400" />
+            Passwords
+          </button>
+        </div>
+
         {/* Primary Add CTA */}
         <button
           type="button"
-          onClick={() => openAddModal('manual')}
+          onClick={() => (activeSection === 'totp' ? openAddModal('manual') : openAddPasswordModal())}
           className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
         >
           <Plus className="h-4 w-4" />
-          Add Account
+          {activeSection === 'totp' ? 'Add Account' : 'Add Password'}
         </button>
 
         {/* Navigation */}
         <nav className="space-y-1" aria-label="Vault filters">
-          <div className="px-3 pb-1 text-xs font-medium text-slate-500">Vault</div>
+          <div className="px-3 pb-1 text-xs font-medium text-slate-500">
+            {activeSection === 'totp' ? '2FA Vault' : 'Password Vault'}
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -748,8 +987,12 @@ function SecfactorApp() {
             }`}
           >
             <span className="inline-flex items-center gap-2.5">
-              <Shield className="h-4 w-4 text-cyan-400" />
-              All Accounts
+              {activeSection === 'totp' ? (
+                <Shield className="h-4 w-4 text-cyan-400" />
+              ) : (
+                <KeyRound className="h-4 w-4 text-sky-400" />
+              )}
+              {activeSection === 'totp' ? 'All Accounts' : 'All Passwords'}
             </span>
             <span className="text-xs font-mono tabular-nums text-slate-400">
               {categoryCounts.all}
@@ -891,13 +1134,17 @@ function SecfactorApp() {
 
   const viewTitle =
     filter === 'all'
-      ? 'All Accounts'
+      ? activeSection === 'totp'
+        ? 'All Accounts'
+        : 'Passwords'
       : filter === 'pinned'
-        ? 'Pinned Accounts'
+        ? activeSection === 'totp'
+          ? 'Pinned Accounts'
+          : 'Pinned Passwords'
         : filter;
 
   return (
-    <div className="min-h-screen bg-[#08101e] text-slate-100 flex">
+    <div className="min-h-screen bg-[#08101e] text-slate-100 flex overflow-x-hidden">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:block w-64 shrink-0 border-r border-slate-800/80 bg-[#0a1324] p-5 sticky top-0 h-screen overflow-y-auto">
         {sidebarContent}
@@ -920,30 +1167,38 @@ function SecfactorApp() {
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top bar */}
         <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#08101e]/95 backdrop-blur-md">
-          <div className="flex items-center justify-between gap-4 px-5 sm:px-8 py-4">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="flex items-center justify-between gap-3 px-4 sm:px-8 py-3.5 sm:py-4">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 transition-colors shrink-0"
+                className="lg:hidden h-10 w-10 inline-flex items-center justify-center rounded-xl text-slate-300 hover:bg-slate-800 transition-colors shrink-0"
                 aria-label="Open menu"
               >
                 <Menu className="h-5 w-5" />
               </button>
               <div className="min-w-0">
-                <h1 className="text-lg sm:text-xl font-semibold text-white truncate">
+                <h1 className="text-base sm:text-xl font-semibold text-white truncate">
                   {viewTitle}
                 </h1>
-                <p className="text-xs text-slate-400 truncate">
-                  {accounts.length} account{accounts.length === 1 ? '' : 's'} synced · 30s cycle{' '}
-                  <span className="font-mono tabular-nums text-slate-300">
-                    {globalProgress.remainingInt}s
-                  </span>
+                <p className="text-[11px] sm:text-xs text-slate-400 truncate">
+                  {activeSection === 'totp' ? (
+                    <>
+                      {accounts.length} account{accounts.length === 1 ? '' : 's'} · 30s cycle{' '}
+                      <span className="font-mono tabular-nums text-slate-300">
+                        {globalProgress.remainingInt}s
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      {passwords.length} password{passwords.length === 1 ? '' : 's'} saved
+                    </>
+                  )}
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
+            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               {/* Search bar (desktop) */}
               <div className="hidden md:block relative w-64">
                 <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
@@ -952,7 +1207,7 @@ function SecfactorApp() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search vault… (/)"
+                  placeholder={activeSection === 'totp' ? 'Search vault… (/)' : 'Search passwords… (/)'}
                   className="w-full rounded-xl bg-[#0e192d] border border-slate-800 pl-9 pr-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
                 />
               </div>
@@ -987,53 +1242,161 @@ function SecfactorApp() {
                 </button>
               </div>
 
+              {/* Hide toggle (mobile quick action) */}
+              <button
+                type="button"
+                onClick={() => setPrivacyBlur((prev) => !prev)}
+                className={`sm:hidden h-10 w-10 inline-flex items-center justify-center rounded-xl border transition-colors shrink-0 ${
+                  privacyBlur
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                    : 'border-slate-800 bg-[#0e192d] text-slate-300'
+                }`}
+                aria-label={privacyBlur ? 'Show secrets' : 'Hide secrets'}
+              >
+                {privacyBlur ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+
               {/* Primary Add Button */}
               <button
                 type="button"
-                onClick={() => openAddModal('manual')}
-                className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-3.5 sm:px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors whitespace-nowrap shrink-0"
+                onClick={() => (activeSection === 'totp' ? openAddModal('manual') : openAddPasswordModal())}
+                className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-3 sm:px-4 h-10 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="h-4 w-4" />
-                <span className="hidden sm:inline">Add Account</span>
+                <span className="hidden sm:inline">
+                  {activeSection === 'totp' ? 'Add Account' : 'Add Password'}
+                </span>
                 <span className="sm:hidden">Add</span>
               </button>
             </div>
           </div>
 
-          {/* Subtle global 30s rotation bar */}
-          <div className="h-[2px] w-full bg-slate-900 overflow-hidden">
-            <div
-              className="h-full origin-left transition-transform duration-200 ease-linear"
-              style={{
-                transform: `scaleX(${globalProgress.fractionRemaining})`,
-                background:
-                  globalProgress.remainingInt <= 5
-                    ? '#ef4444'
-                    : globalProgress.remainingInt <= 10
-                      ? '#f59e0b'
-                      : 'linear-gradient(90deg, #06b6d4, #2563eb, #10b981)',
-              }}
-            />
-          </div>
+          {/* Subtle global 30s rotation bar (visible on 2FA section) */}
+          {activeSection === 'totp' && (
+            <div className="h-[2px] w-full bg-slate-900 overflow-hidden">
+              <div
+                className="h-full origin-left transition-transform duration-200 ease-linear"
+                style={{
+                  transform: `scaleX(${globalProgress.fractionRemaining})`,
+                  background:
+                    globalProgress.remainingInt <= 5
+                      ? '#ef4444'
+                      : globalProgress.remainingInt <= 10
+                        ? '#f59e0b'
+                        : 'linear-gradient(90deg, #06b6d4, #2563eb, #10b981)',
+                }}
+              />
+            </div>
+          )}
         </header>
 
         {/* Mobile Search Bar */}
-        <div className="md:hidden px-5 pt-4">
+        <div className="md:hidden px-4 pt-3.5">
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
             <input
               type="search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search issuer or account…"
-              className="w-full rounded-xl bg-[#0e192d] border border-slate-800 pl-9 pr-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              placeholder={
+                activeSection === 'totp'
+                  ? 'Search issuer or account…'
+                  : 'Search saved passwords…'
+              }
+              className="w-full rounded-xl bg-[#0e192d] border border-slate-800 pl-9 pr-3 py-2.5 text-base text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
             />
           </div>
         </div>
 
         {/* Vault Viewport */}
-        <main className="flex-1 px-5 sm:px-8 py-6 sm:py-8">
-          {loadingAccounts ? (
+        <main className="flex-1 px-4 sm:px-8 pt-5 pb-24 lg:py-8">
+          {activeSection === 'passwords' ? (
+            loadingPasswords ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
+                {[0, 1, 2].map((i) => (
+                  <div
+                    key={i}
+                    className="h-44 rounded-2xl bg-[#0e192d] border border-slate-800/80 p-5 animate-pulse"
+                  />
+                ))}
+              </div>
+            ) : passwords.length === 0 ? (
+              <div className="mx-auto max-w-xl rounded-2xl bg-[#0e192d] border border-slate-800/85 p-6 sm:p-10 text-center my-6">
+                <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-sky-500/15 text-sky-400">
+                  <KeyRound className="h-7 w-7" />
+                </div>
+                <h2 className="text-xl font-semibold text-white">No saved passwords yet</h2>
+                <p className="mt-2 text-sm text-slate-400 leading-relaxed max-w-md mx-auto">
+                  Store your logins, generate strong random passwords, and keep them synced with your secfactor account.
+                </p>
+                <div className="mt-6 flex justify-center">
+                  <button
+                    type="button"
+                    onClick={openAddPasswordModal}
+                    className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add Password
+                  </button>
+                </div>
+              </div>
+            ) : filteredPasswords.length === 0 ? (
+              <div className="mx-auto max-w-md rounded-2xl bg-[#0e192d] border border-slate-800/80 p-8 text-center my-8">
+                <h2 className="text-base font-semibold text-white">No matching passwords</h2>
+                <p className="mt-1.5 text-sm text-slate-400">
+                  Try clearing your search or switching to All Passwords.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setFilter('all');
+                  }}
+                  className="mt-5 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 transition-colors"
+                >
+                  Reset filters
+                </button>
+              </div>
+            ) : layout === 'grid' ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
+                {filteredPasswords.map((entry) => (
+                  <PasswordCard
+                    key={entry.id}
+                    entry={entry}
+                    layout="grid"
+                    privacyBlur={privacyBlur}
+                    copiedKey={copiedPasswordKey}
+                    onCopy={(item, field, val) => void handleCopyPasswordField(item, field, val)}
+                    onTogglePin={(item) => void handleTogglePasswordPin(item)}
+                    onEdit={(item) => {
+                      setEditingPassword(item);
+                      setPasswordModalOpen(true);
+                    }}
+                    onDelete={(item) => setDeletePasswordTarget(item)}
+                  />
+                ))}
+              </div>
+            ) : (
+              <div className="space-y-3 max-w-5xl">
+                {filteredPasswords.map((entry) => (
+                  <PasswordCard
+                    key={entry.id}
+                    entry={entry}
+                    layout="list"
+                    privacyBlur={privacyBlur}
+                    copiedKey={copiedPasswordKey}
+                    onCopy={(item, field, val) => void handleCopyPasswordField(item, field, val)}
+                    onTogglePin={(item) => void handleTogglePasswordPin(item)}
+                    onEdit={(item) => {
+                      setEditingPassword(item);
+                      setPasswordModalOpen(true);
+                    }}
+                    onDelete={(item) => setDeletePasswordTarget(item)}
+                  />
+                ))}
+              </div>
+            )
+          ) : loadingAccounts ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
               {[0, 1, 2].map((i) => (
                 <div
@@ -1197,11 +1560,110 @@ function SecfactorApp() {
         onSignOut={handleSignOut}
       />
 
+      <PasswordModal
+        open={passwordModalOpen}
+        editingEntry={editingPassword}
+        onClose={() => {
+          setPasswordModalOpen(false);
+          setEditingPassword(null);
+        }}
+        onSave={handleSavePassword}
+      />
+
+      {deletePasswordTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-sm rounded-2xl bg-[#0e192d] border border-slate-700/80 p-6 shadow-2xl space-y-4">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-500/15 text-red-400">
+              <Trash2 className="h-5 w-5" />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold text-white">
+                Remove {deletePasswordTarget.title}?
+              </h2>
+              <p className="mt-1.5 text-sm text-slate-400">
+                This saved login will be permanently deleted from your synced password vault.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={deletingPassword}
+                onClick={() => setDeletePasswordTarget(null)}
+                className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingPassword}
+                onClick={() => void handleDeletePasswordConfirm(deletePasswordTarget)}
+                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+              >
+                {deletingPassword ? 'Removing…' : 'Remove'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav
+        aria-label="Primary mobile navigation"
+        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-slate-800 bg-[#0a1324]/95 backdrop-blur-md grid grid-cols-4 px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))]"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            setActiveSection('totp');
+            setFilter('all');
+          }}
+          className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-medium transition-colors ${
+            activeSection === 'totp' ? 'text-cyan-400 bg-cyan-500/10' : 'text-slate-400'
+          }`}
+        >
+          <Shield className="h-5 w-5" />
+          <span>2FA</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveSection('passwords');
+            setFilter('all');
+          }}
+          className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-medium transition-colors ${
+            activeSection === 'passwords' ? 'text-sky-400 bg-sky-500/10' : 'text-slate-400'
+          }`}
+        >
+          <KeyRound className="h-5 w-5" />
+          <span>Passwords</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => (activeSection === 'totp' ? openAddModal('manual') : openAddPasswordModal())}
+          className="flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-medium text-slate-300"
+        >
+          <Plus className="h-5 w-5 text-sky-400" />
+          <span>Add</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setAccountSettingsOpen(true)}
+          className="flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-medium text-slate-400"
+        >
+          <UserCog className="h-5 w-5" />
+          <span>Account</span>
+        </button>
+      </nav>
+
       {/* Subtle Toast */}
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-lg border transition-opacity ${
+          className={`fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-50 inline-flex items-center justify-center sm:justify-start gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-lg border transition-opacity ${
             toast.tone === 'error'
               ? 'bg-red-950/95 border-red-700/60 text-red-200'
               : toast.tone === 'info'
