@@ -1,0 +1,166 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.uid is string
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.uid.size() >= 1
+        && data.uid.size() <= 128
+        && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.displayName is string
+        && data.displayName.size() <= 100
+        && data.photoURL is string
+        && data.photoURL.size() <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTotpAccount(data, userId) {
+      return data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.userId.size() >= 1
+        && data.userId.size() <= 128
+        && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.issuer is string
+        && data.issuer.size() >= 1
+        && data.issuer.size() <= 80
+        && data.accountName is string
+        && data.accountName.size() >= 1
+        && data.accountName.size() <= 120
+        && data.secret is string
+        && data.secret.size() >= 8
+        && data.secret.size() <= 256
+        && data.secret.matches('^[A-Z2-7=]+$')
+        && data.algorithm is string
+        && data.algorithm in ['SHA-1', 'SHA-256', 'SHA-512']
+        && data.digits is number
+        && data.digits in [6, 8]
+        && data.period is number
+        && data.period in [30, 60]
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 40
+        && data.notes is string
+        && data.notes.size() <= 300
+        && data.accentColor is string
+        && data.accentColor.size() == 7
+        && data.accentColor.matches('^#[0-9a-fA-F]{6}$')
+        && data.pinned is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- User Profiles (Strict PII Isolation) ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && incoming().keys().hasAll(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && incoming().keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && isValidUserProfile(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().email == request.auth.token.email
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'email', 'updatedAt']);
+
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+
+      // --- 2FA TOTP Accounts Subcollection ---
+      match /accounts/{accountId} {
+        allow get: if isValidId(userId) && isValidId(accountId) && isOwner(userId);
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && existing().userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(accountId)
+          && isOwner(userId)
+          && incoming().keys().hasAll([
+            'userId', 'issuer', 'accountName', 'secret', 'algorithm',
+            'digits', 'period', 'category', 'notes', 'accentColor',
+            'pinned', 'createdAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'userId', 'issuer', 'accountName', 'secret', 'algorithm',
+            'digits', 'period', 'category', 'notes', 'accentColor',
+            'pinned', 'createdAt', 'updatedAt'
+          ])
+          && isValidTotpAccount(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(accountId)
+          && isOwner(userId)
+          && isValidTotpAccount(incoming(), userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Toggle pin status
+            incoming().diff(existing()).affectedKeys().hasOnly(['pinned', 'updatedAt'])
+            // Action: Edit account details
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'issuer', 'accountName', 'secret', 'algorithm', 'digits',
+              'period', 'category', 'notes', 'accentColor', 'pinned', 'updatedAt'
+            ])
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(accountId)
+          && isOwner(userId);
+      }
+    }
+  }
+}

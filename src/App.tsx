@@ -1,0 +1,1027 @@
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  limit,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+  type Timestamp,
+} from 'firebase/firestore';
+import {
+  Archive,
+  Check,
+  Eye,
+  EyeOff,
+  Folder,
+  LayoutGrid,
+  List,
+  LogOut,
+  Menu,
+  Pin,
+  Plus,
+  QrCode,
+  Search,
+  Shield,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { TotpAccount, TotpAccountInput } from './types';
+import {
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  OperationType,
+} from './lib/firebase';
+import { generateTotpCode, getPeriodProgress } from './lib/totp';
+import {
+  DEFAULT_CATEGORIES,
+  FIELD_LIMITS,
+  sanitizeAccountInput,
+  sanitizeUserField,
+  validateAccountInput,
+} from './lib/validation';
+import { AccountCard } from './components/AccountCard';
+import { AccountModal } from './components/AccountModal';
+import { BackupModal } from './components/BackupModal';
+import { BrandMark } from './components/BrandMark';
+import { DeleteModal } from './components/DeleteModal';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { QrExportModal } from './components/QrExportModal';
+import { SignInView } from './components/SignInView';
+
+type FilterKey = 'all' | 'pinned' | (typeof DEFAULT_CATEGORIES)[number];
+
+interface ToastState {
+  message: string;
+  tone: 'success' | 'info' | 'error';
+}
+
+function generateAccountId(): string {
+  const randomBytes = new Uint8Array(12);
+  crypto.getRandomValues(randomBytes);
+  const hex = Array.from(randomBytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `acc_${hex}`;
+}
+
+function SecfactorApp() {
+  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<User | null>(null);
+  const [profileReady, setProfileReady] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  const [accounts, setAccounts] = useState<TotpAccount[]>([]);
+  const [loadingAccounts, setLoadingAccounts] = useState(false);
+  const [codes, setCodes] = useState<Record<string, string>>({});
+  const [now, setNow] = useState(() => Date.now());
+
+  const [filter, setFilter] = useState<FilterKey>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [layout, setLayout] = useState<'grid' | 'list'>('grid');
+  const [privacyBlur, setPrivacyBlur] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
+  const [accountModalTab, setAccountModalTab] = useState<'manual' | 'qr' | 'uri'>('manual');
+  const [editingAccount, setEditingAccount] = useState<TotpAccount | null>(null);
+  const [qrAccount, setQrAccount] = useState<TotpAccount | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<TotpAccount | null>(null);
+  const [backupOpen, setBackupOpen] = useState(false);
+
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const [asyncError, setAsyncError] = useState<Error | null>(null);
+
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  if (asyncError) {
+    throw asyncError;
+  }
+
+  const showToast = useCallback((message: string, tone: ToastState['tone'] = 'success') => {
+    setToast({ message, tone });
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 2400);
+  }, []);
+
+  // Auth readiness subscription
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      setAvatarFailed(false);
+      setProfileReady(false);
+      setAuthReady(true);
+      if (!nextUser) {
+        setAccounts([]);
+        setCodes({});
+        setLoadingAccounts(false);
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  // Ensure private user profile document exists after sign-in (skipping no-op writes)
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!authReady || !uid || !user) return;
+
+    let cancelled = false;
+    const ensureProfile = async () => {
+      const path = `users/${uid}`;
+      const userRef = doc(db, 'users', uid);
+      try {
+        const snap = await getDoc(userRef);
+        const safeEmail = sanitizeUserField(user.email || '', FIELD_LIMITS.EMAIL_MAX);
+        const safeName = sanitizeUserField(
+          user.displayName || safeEmail.split('@')[0] || 'User',
+          FIELD_LIMITS.DISPLAY_NAME_MAX
+        );
+        const safePhoto = sanitizeUserField(user.photoURL || '', FIELD_LIMITS.PHOTO_URL_MAX);
+
+        if (!snap.exists()) {
+          await setDoc(userRef, {
+            uid,
+            email: safeEmail,
+            displayName: safeName,
+            photoURL: safePhoto,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          const existing = snap.data();
+          if (
+            existing.displayName !== safeName ||
+            existing.photoURL !== safePhoto ||
+            existing.email !== safeEmail
+          ) {
+            await updateDoc(userRef, {
+              email: safeEmail,
+              displayName: safeName,
+              photoURL: safePhoto,
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+        if (!cancelled) setProfileReady(true);
+      } catch (err) {
+        if (!cancelled) {
+          try {
+            handleFirestoreError(err, OperationType.WRITE, path);
+          } catch (wrapped) {
+            setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+          }
+        }
+      }
+    };
+
+    void ensureProfile();
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, user]);
+
+  // Live Firestore subscription for user's TOTP accounts
+  const uid = user?.uid;
+  useEffect(() => {
+    if (!authReady || !uid || !profileReady) return;
+
+    setLoadingAccounts(true);
+    const collectionPath = `users/${uid}/accounts`;
+    const accountsQuery = query(
+      collection(db, 'users', uid, 'accounts'),
+      where('userId', '==', uid),
+      limit(100)
+    );
+
+    const unsubscribe = onSnapshot(
+      accountsQuery,
+      (snapshot) => {
+        const list: TotpAccount[] = snapshot.docs.map((docSnap) => {
+          const data = docSnap.data();
+          return {
+            id: docSnap.id,
+            userId: String(data.userId),
+            issuer: String(data.issuer),
+            accountName: String(data.accountName),
+            secret: String(data.secret),
+            algorithm: data.algorithm,
+            digits: data.digits,
+            period: data.period,
+            category: String(data.category),
+            notes: String(data.notes ?? ''),
+            accentColor: String(data.accentColor),
+            pinned: Boolean(data.pinned),
+            createdAt: data.createdAt as Timestamp,
+            updatedAt: data.updatedAt as Timestamp,
+          };
+        });
+        list.sort((a, b) => {
+          if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+          return a.issuer.localeCompare(b.issuer);
+        });
+        setAccounts(list);
+        setLoadingAccounts(false);
+      },
+      (error) => {
+        setLoadingAccounts(false);
+        try {
+          handleFirestoreError(error, OperationType.LIST, collectionPath);
+        } catch (wrapped) {
+          setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+
+    return unsubscribe;
+  }, [authReady, uid, profileReady]);
+
+  // Smooth wall-clock ticker for countdown rings
+  useEffect(() => {
+    if (!user) return;
+    const id = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(id);
+  }, [user]);
+
+  const step30 = Math.floor(now / 1000 / 30);
+  const step60 = Math.floor(now / 1000 / 60);
+
+  // Recompute TOTP codes when time steps advance or accounts change
+  useEffect(() => {
+    if (accounts.length === 0) {
+      setCodes({});
+      return;
+    }
+
+    let cancelled = false;
+    const computeAll = async () => {
+      const entries = await Promise.all(
+        accounts.map(async (acc) => {
+          try {
+            const code = await generateTotpCode(
+              acc.secret,
+              acc.algorithm,
+              acc.digits,
+              acc.period,
+              now
+            );
+            return [acc.id, code] as const;
+          } catch {
+            return [acc.id, acc.digits === 8 ? '--------' : '------'] as const;
+          }
+        })
+      );
+      if (!cancelled) {
+        setCodes(Object.fromEntries(entries));
+      }
+    };
+
+    void computeAll();
+    return () => {
+      cancelled = true;
+    };
+  }, [accounts, step30, step60]);
+
+  // Keyboard shortcut: '/' focuses search
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key === '/' &&
+        !accountModalOpen &&
+        !backupOpen &&
+        !qrAccount &&
+        !deleteTarget &&
+        document.activeElement?.tagName !== 'INPUT' &&
+        document.activeElement?.tagName !== 'TEXTAREA' &&
+        document.activeElement?.tagName !== 'SELECT'
+      ) {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [accountModalOpen, backupOpen, qrAccount, deleteTarget]);
+
+  const handleSignIn = async () => {
+    setAuthError(null);
+    setSigningIn(true);
+    try {
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message.includes('popup-closed-by-user')
+          ? 'Sign-in was canceled.'
+          : err instanceof Error && err.message.includes('popup-blocked')
+            ? 'Popup was blocked by your browser. Please allow popups and try again.'
+            : 'Unable to sign in with Google right now. Please try again.';
+      setAuthError(message);
+    } finally {
+      setSigningIn(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    await signOut(auth);
+    setFilter('all');
+    setSearchQuery('');
+  };
+
+  const handleSaveAccount = async (rawInput: TotpAccountInput, existingId?: string) => {
+    if (!uid) return;
+    const sanitized = sanitizeAccountInput(rawInput);
+    const validationErr = validateAccountInput(sanitized);
+    if (validationErr) {
+      throw new Error(validationErr);
+    }
+
+    if (existingId) {
+      const path = `users/${uid}/accounts/${existingId}`;
+      try {
+        await updateDoc(doc(db, 'users', uid, 'accounts', existingId), {
+          issuer: sanitized.issuer,
+          accountName: sanitized.accountName,
+          secret: sanitized.secret,
+          algorithm: sanitized.algorithm,
+          digits: sanitized.digits,
+          period: sanitized.period,
+          category: sanitized.category,
+          notes: sanitized.notes,
+          accentColor: sanitized.accentColor,
+          pinned: sanitized.pinned,
+          updatedAt: serverTimestamp(),
+        });
+        showToast(`Updated ${sanitized.issuer}`);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.UPDATE, path);
+      }
+    } else {
+      const newId = generateAccountId();
+      const path = `users/${uid}/accounts/${newId}`;
+      try {
+        await setDoc(doc(db, 'users', uid, 'accounts', newId), {
+          userId: uid,
+          issuer: sanitized.issuer,
+          accountName: sanitized.accountName,
+          secret: sanitized.secret,
+          algorithm: sanitized.algorithm,
+          digits: sanitized.digits,
+          period: sanitized.period,
+          category: sanitized.category,
+          notes: sanitized.notes,
+          accentColor: sanitized.accentColor,
+          pinned: sanitized.pinned,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        showToast(`Added ${sanitized.issuer}`);
+      } catch (err) {
+        handleFirestoreError(err, OperationType.CREATE, path);
+      }
+    }
+  };
+
+  const handleImportAccounts = async (list: TotpAccountInput[]): Promise<number> => {
+    if (!uid) return 0;
+    const path = `users/${uid}/accounts`;
+    const valid = list
+      .map(sanitizeAccountInput)
+      .filter((item) => !validateAccountInput(item));
+
+    if (valid.length === 0) return 0;
+
+    // Firestore writeBatch supports up to 500 writes
+    const chunkSize = 100;
+    let imported = 0;
+    try {
+      for (let i = 0; i < valid.length; i += chunkSize) {
+        const chunk = valid.slice(i, i + chunkSize);
+        const batch = writeBatch(db);
+        for (const item of chunk) {
+          const newId = generateAccountId();
+          const ref = doc(db, 'users', uid, 'accounts', newId);
+          batch.set(ref, {
+            userId: uid,
+            issuer: item.issuer,
+            accountName: item.accountName,
+            secret: item.secret,
+            algorithm: item.algorithm,
+            digits: item.digits,
+            period: item.period,
+            category: item.category,
+            notes: item.notes,
+            accentColor: item.accentColor,
+            pinned: item.pinned,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          imported++;
+        }
+        await batch.commit();
+      }
+      showToast(`Imported ${imported} account${imported === 1 ? '' : 's'}`);
+      return imported;
+    } catch (err) {
+      handleFirestoreError(err, OperationType.WRITE, path);
+    }
+  };
+
+  const handleTogglePin = async (account: TotpAccount) => {
+    if (!uid) return;
+    const path = `users/${uid}/accounts/${account.id}`;
+    try {
+      await updateDoc(doc(db, 'users', uid, 'accounts', account.id), {
+        pinned: !account.pinned,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      handleFirestoreError(err, OperationType.UPDATE, path);
+    }
+  };
+
+  const handleDeleteConfirm = async (account: TotpAccount) => {
+    if (!uid) return;
+    const path = `users/${uid}/accounts/${account.id}`;
+    try {
+      await deleteDoc(doc(db, 'users', uid, 'accounts', account.id));
+      showToast(`Removed ${account.issuer}`, 'info');
+    } catch (err) {
+      handleFirestoreError(err, OperationType.DELETE, path);
+    }
+  };
+
+  const handleCopyCode = async (account: TotpAccount, code: string) => {
+    if (!code || code.includes('-')) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopiedId(account.id);
+      showToast(`Copied ${account.issuer} code`);
+      window.setTimeout(() => {
+        setCopiedId((current) => (current === account.id ? null : current));
+      }, 1800);
+    } catch {
+      showToast('Clipboard copy blocked by browser', 'error');
+    }
+  };
+
+  const openAddModal = (tab: 'manual' | 'qr' | 'uri' = 'manual') => {
+    setEditingAccount(null);
+    setAccountModalTab(tab);
+    setAccountModalOpen(true);
+    setMobileMenuOpen(false);
+  };
+
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {
+      all: accounts.length,
+      pinned: accounts.filter((a) => a.pinned).length,
+    };
+    for (const cat of DEFAULT_CATEGORIES) {
+      counts[cat] = accounts.filter((a) => a.category === cat).length;
+    }
+    return counts;
+  }, [accounts]);
+
+  const filteredAccounts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return accounts.filter((acc) => {
+      if (filter === 'pinned' && !acc.pinned) return false;
+      if (filter !== 'all' && filter !== 'pinned' && acc.category !== filter) return false;
+      if (!q) return true;
+      return (
+        acc.issuer.toLowerCase().includes(q) ||
+        acc.accountName.toLowerCase().includes(q) ||
+        acc.category.toLowerCase().includes(q) ||
+        acc.notes.toLowerCase().includes(q)
+      );
+    });
+  }, [accounts, filter, searchQuery]);
+
+  const globalProgress = getPeriodProgress(30, now);
+
+  // Loading auth state
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#08101e] flex flex-col items-center justify-center gap-4">
+        <BrandMark size="md" />
+        <p className="text-xs text-slate-400">Initializing secure session…</p>
+      </div>
+    );
+  }
+
+  // Unauthenticated view
+  if (!user) {
+    return (
+      <SignInView
+        onSignIn={handleSignIn}
+        signingIn={signingIn}
+        authError={authError}
+      />
+    );
+  }
+
+  const sidebarContent = (
+    <div className="flex h-full flex-col justify-between">
+      <div className="space-y-6">
+        {/* Brand */}
+        <div className="flex items-center justify-between px-1">
+          <BrandMark size="sm" />
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="lg:hidden h-8 w-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white"
+            aria-label="Close navigation"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        {/* Primary Add CTA */}
+        <button
+          type="button"
+          onClick={() => openAddModal('manual')}
+          className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+        >
+          <Plus className="h-4 w-4" />
+          Add Account
+        </button>
+
+        {/* Navigation */}
+        <nav className="space-y-1" aria-label="Vault filters">
+          <div className="px-3 pb-1 text-xs font-medium text-slate-500">Vault</div>
+          <button
+            type="button"
+            onClick={() => {
+              setFilter('all');
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors ${
+              filter === 'all'
+                ? 'bg-[#12223d] text-white font-medium'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2.5">
+              <Shield className="h-4 w-4 text-cyan-400" />
+              All Accounts
+            </span>
+            <span className="text-xs font-mono tabular-nums text-slate-400">
+              {categoryCounts.all}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setFilter('pinned');
+              setMobileMenuOpen(false);
+            }}
+            className={`w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors ${
+              filter === 'pinned'
+                ? 'bg-[#12223d] text-white font-medium'
+                : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+            }`}
+          >
+            <span className="inline-flex items-center gap-2.5">
+              <Pin className="h-4 w-4 text-sky-400" />
+              Pinned
+            </span>
+            <span className="text-xs font-mono tabular-nums text-slate-400">
+              {categoryCounts.pinned}
+            </span>
+          </button>
+
+          <div className="px-3 pt-5 pb-1 text-xs font-medium text-slate-500">Categories</div>
+          {DEFAULT_CATEGORIES.map((category) => (
+            <button
+              key={category}
+              type="button"
+              onClick={() => {
+                setFilter(category);
+                setMobileMenuOpen(false);
+              }}
+              className={`w-full flex items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors ${
+                filter === category
+                  ? 'bg-[#12223d] text-white font-medium'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/40'
+              }`}
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Folder className="h-4 w-4 text-slate-500" />
+                {category}
+              </span>
+              <span className="text-xs font-mono tabular-nums text-slate-500">
+                {categoryCounts[category] ?? 0}
+              </span>
+            </button>
+          ))}
+        </nav>
+
+        {/* Tools */}
+        <div className="space-y-1 pt-4 border-t border-slate-800/80">
+          <div className="px-3 pb-1 text-xs font-medium text-slate-500">Tools</div>
+          <button
+            type="button"
+            onClick={() => openAddModal('qr')}
+            className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-400 hover:text-white hover:bg-slate-800/40 transition-colors"
+          >
+            <QrCode className="h-4 w-4 text-slate-500" />
+            Scan QR Code
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setBackupOpen(true);
+              setMobileMenuOpen(false);
+            }}
+            className="w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-slate-400 hover:text-white hover:bg-slate-800/40 transition-colors"
+          >
+            <Archive className="h-4 w-4 text-slate-500" />
+            Backup & Restore
+          </button>
+          <button
+            type="button"
+            onClick={() => setPrivacyBlur((prev) => !prev)}
+            className={`w-full flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors ${
+              privacyBlur
+                ? 'bg-emerald-500/10 text-emerald-300'
+                : 'text-slate-400 hover:text-white hover:bg-slate-800/40'
+            }`}
+          >
+            {privacyBlur ? (
+              <EyeOff className="h-4 w-4 text-emerald-400" />
+            ) : (
+              <Eye className="h-4 w-4 text-slate-500" />
+            )}
+            {privacyBlur ? 'Codes Hidden' : 'Hide Codes'}
+          </button>
+        </div>
+      </div>
+
+      {/* Signed-in Google Profile */}
+      <div className="pt-4 mt-6 border-t border-slate-800/80 space-y-3">
+        <div className="flex items-center gap-3 px-1">
+          {user.photoURL && !avatarFailed ? (
+            <img
+              src={user.photoURL}
+              alt={user.displayName || 'Google user avatar'}
+              referrerPolicy="no-referrer"
+              onError={() => setAvatarFailed(true)}
+              className="h-9 w-9 rounded-full object-cover border border-slate-700 shrink-0"
+            />
+          ) : (
+            <div className="h-9 w-9 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-sm font-semibold shrink-0">
+              {(user.displayName || user.email || 'U').slice(0, 1).toUpperCase()}
+            </div>
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-medium text-white truncate">
+              {user.displayName || 'Google Account'}
+            </div>
+            <div className="text-xs text-slate-400 truncate">{user.email}</div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleSignOut()}
+          className="w-full flex items-center justify-center gap-2 rounded-lg border border-slate-800 px-3 py-2 text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800/60 transition-colors"
+        >
+          <LogOut className="h-3.5 w-3.5" />
+          Sign out
+        </button>
+      </div>
+    </div>
+  );
+
+  const viewTitle =
+    filter === 'all'
+      ? 'All Accounts'
+      : filter === 'pinned'
+        ? 'Pinned Accounts'
+        : filter;
+
+  return (
+    <div className="min-h-screen bg-[#08101e] text-slate-100 flex">
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:block w-64 shrink-0 border-r border-slate-800/80 bg-[#0a1324] p-5 sticky top-0 h-screen overflow-y-auto">
+        {sidebarContent}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileMenuOpen && (
+        <div className="fixed inset-0 z-40 lg:hidden flex">
+          <div
+            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-[#0a1324] border-r border-slate-800 p-5 overflow-y-auto">
+            {sidebarContent}
+          </aside>
+        </div>
+      )}
+
+      {/* Main Content */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Top bar */}
+        <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#08101e]/95 backdrop-blur-md">
+          <div className="flex items-center justify-between gap-4 px-5 sm:px-8 py-4">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(true)}
+                className="lg:hidden h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 transition-colors shrink-0"
+                aria-label="Open menu"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-xl font-semibold text-white truncate">
+                  {viewTitle}
+                </h1>
+                <p className="text-xs text-slate-400 truncate">
+                  {accounts.length} account{accounts.length === 1 ? '' : 's'} synced · 30s cycle{' '}
+                  <span className="font-mono tabular-nums text-slate-300">
+                    {globalProgress.remainingInt}s
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 shrink-0">
+              {/* Search bar (desktop) */}
+              <div className="hidden md:block relative w-64">
+                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+                <input
+                  ref={searchInputRef}
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search vault… (/)"
+                  className="w-full rounded-xl bg-[#0e192d] border border-slate-800 pl-9 pr-3 py-2 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                />
+              </div>
+
+              {/* Layout toggle */}
+              <div className="hidden sm:inline-flex items-center rounded-xl bg-[#0e192d] border border-slate-800 p-1">
+                <button
+                  type="button"
+                  onClick={() => setLayout('grid')}
+                  className={`h-7 w-7 inline-flex items-center justify-center rounded-lg transition-colors ${
+                    layout === 'grid'
+                      ? 'bg-slate-800 text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                  title="Grid view"
+                  aria-label="Grid view"
+                >
+                  <LayoutGrid className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLayout('list')}
+                  className={`h-7 w-7 inline-flex items-center justify-center rounded-lg transition-colors ${
+                    layout === 'list'
+                      ? 'bg-slate-800 text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                  title="List view"
+                  aria-label="List view"
+                >
+                  <List className="h-4 w-4" />
+                </button>
+              </div>
+
+              {/* Primary Add Button */}
+              <button
+                type="button"
+                onClick={() => openAddModal('manual')}
+                className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-3.5 sm:px-4 py-2 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Plus className="h-4 w-4" />
+                <span className="hidden sm:inline">Add Account</span>
+                <span className="sm:hidden">Add</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Subtle global 30s rotation bar */}
+          <div className="h-[2px] w-full bg-slate-900 overflow-hidden">
+            <div
+              className="h-full origin-left transition-transform duration-200 ease-linear"
+              style={{
+                transform: `scaleX(${globalProgress.fractionRemaining})`,
+                background:
+                  globalProgress.remainingInt <= 5
+                    ? '#ef4444'
+                    : globalProgress.remainingInt <= 10
+                      ? '#f59e0b'
+                      : 'linear-gradient(90deg, #06b6d4, #2563eb, #10b981)',
+              }}
+            />
+          </div>
+        </header>
+
+        {/* Mobile Search Bar */}
+        <div className="md:hidden px-5 pt-4">
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search issuer or account…"
+              className="w-full rounded-xl bg-[#0e192d] border border-slate-800 pl-9 pr-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {/* Vault Viewport */}
+        <main className="flex-1 px-5 sm:px-8 py-6 sm:py-8">
+          {loadingAccounts ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              {[0, 1, 2].map((i) => (
+                <div
+                  key={i}
+                  className="h-48 rounded-2xl bg-[#0e192d] border border-slate-800/80 p-5 animate-pulse"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="h-11 w-11 rounded-xl bg-slate-800" />
+                    <div className="space-y-2 flex-1">
+                      <div className="h-4 w-28 rounded bg-slate-800" />
+                      <div className="h-3 w-40 rounded bg-slate-800/70" />
+                    </div>
+                  </div>
+                  <div className="mt-8 h-8 w-36 rounded bg-slate-800" />
+                </div>
+              ))}
+            </div>
+          ) : accounts.length === 0 ? (
+            /* Empty Vault State */
+            <div className="mx-auto max-w-xl rounded-2xl bg-[#0e192d] border border-slate-800/85 p-8 sm:p-10 text-center my-8">
+              <div className="mx-auto mb-5 flex justify-center">
+                <BrandMark size="lg" showWordmark={false} />
+              </div>
+              <h2 className="text-xl font-semibold text-white">Your secfactor vault is empty</h2>
+              <p className="mt-2 text-sm text-slate-400 leading-relaxed max-w-md mx-auto">
+                Add your first two-factor authentication account to start generating time-based one-time codes synced with your Google account.
+              </p>
+              <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => openAddModal('manual')}
+                  className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors"
+                >
+                  <Plus className="h-4 w-4" />
+                  Add Manually
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openAddModal('qr')}
+                  className="inline-flex items-center gap-2 rounded-xl bg-slate-800 px-5 py-2.5 text-sm font-medium text-white hover:bg-slate-700 transition-colors"
+                >
+                  <QrCode className="h-4 w-4" />
+                  Scan QR Code
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBackupOpen(true)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-700 px-5 py-2.5 text-sm font-medium text-slate-200 hover:bg-slate-800 transition-colors"
+                >
+                  <Archive className="h-4 w-4" />
+                  Import Backup
+                </button>
+              </div>
+            </div>
+          ) : filteredAccounts.length === 0 ? (
+            /* Empty Search / Filter Result */
+            <div className="mx-auto max-w-md rounded-2xl bg-[#0e192d] border border-slate-800/80 p-8 text-center my-8">
+              <h2 className="text-base font-semibold text-white">No matching accounts</h2>
+              <p className="mt-1.5 text-sm text-slate-400">
+                Try clearing your search or switching to All Accounts.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchQuery('');
+                  setFilter('all');
+                }}
+                className="mt-5 rounded-lg bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 transition-colors"
+              >
+                Reset filters
+              </button>
+            </div>
+          ) : layout === 'grid' ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+              {filteredAccounts.map((account) => (
+                <AccountCard
+                  key={account.id}
+                  account={account}
+                  code={codes[account.id] || (account.digits === 8 ? '--------' : '------')}
+                  now={now}
+                  privacyBlur={privacyBlur}
+                  copied={copiedId === account.id}
+                  layout="grid"
+                  onCopy={(acc, c) => void handleCopyCode(acc, c)}
+                  onTogglePin={(acc) => void handleTogglePin(acc)}
+                  onShowQr={(acc) => setQrAccount(acc)}
+                  onEdit={(acc) => {
+                    setEditingAccount(acc);
+                    setAccountModalTab('manual');
+                    setAccountModalOpen(true);
+                  }}
+                  onDelete={(acc) => setDeleteTarget(acc)}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-3 max-w-5xl">
+              {filteredAccounts.map((account) => (
+                <AccountCard
+                  key={account.id}
+                  account={account}
+                  code={codes[account.id] || (account.digits === 8 ? '--------' : '------')}
+                  now={now}
+                  privacyBlur={privacyBlur}
+                  copied={copiedId === account.id}
+                  layout="list"
+                  onCopy={(acc, c) => void handleCopyCode(acc, c)}
+                  onTogglePin={(acc) => void handleTogglePin(acc)}
+                  onShowQr={(acc) => setQrAccount(acc)}
+                  onEdit={(acc) => {
+                    setEditingAccount(acc);
+                    setAccountModalTab('manual');
+                    setAccountModalOpen(true);
+                  }}
+                  onDelete={(acc) => setDeleteTarget(acc)}
+                />
+              ))}
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Modals */}
+      <AccountModal
+        open={accountModalOpen}
+        initialTab={accountModalTab}
+        editingAccount={editingAccount}
+        onClose={() => {
+          setAccountModalOpen(false);
+          setEditingAccount(null);
+        }}
+        onSave={handleSaveAccount}
+      />
+
+      <QrExportModal account={qrAccount} onClose={() => setQrAccount(null)} />
+
+      <BackupModal
+        open={backupOpen}
+        accounts={accounts}
+        onClose={() => setBackupOpen(false)}
+        onImportAccounts={handleImportAccounts}
+      />
+
+      <DeleteModal
+        account={deleteTarget}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={handleDeleteConfirm}
+      />
+
+      {/* Subtle Toast */}
+      {toast && (
+        <div
+          role="status"
+          className={`fixed bottom-5 right-5 z-50 inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-lg border transition-opacity ${
+            toast.tone === 'error'
+              ? 'bg-red-950/95 border-red-700/60 text-red-200'
+              : toast.tone === 'info'
+                ? 'bg-[#12223d] border-slate-700 text-slate-100'
+                : 'bg-[#0f2428] border-emerald-500/35 text-emerald-200'
+          }`}
+        >
+          {toast.tone === 'success' && <Check className="h-4 w-4 text-emerald-400" />}
+          {toast.message}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <SecfactorApp />
+    </ErrorBoundary>
+  );
+}

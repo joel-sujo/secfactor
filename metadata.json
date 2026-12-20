@@ -1,0 +1,6 @@
+{
+  "name": "secfactor",
+  "description": "Cloud-synced two-factor authentication (TOTP) authenticator web app with Google Account sign-in, QR scanning, and encrypted backups.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

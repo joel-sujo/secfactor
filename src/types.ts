@@ -1,0 +1,57 @@
+import type { Timestamp } from 'firebase/firestore';
+
+export type TotpAlgorithm = 'SHA-1' | 'SHA-256' | 'SHA-512';
+export type TotpDigits = 6 | 8;
+export type TotpPeriod = 30 | 60;
+
+export interface UserProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  photoURL: string;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export interface TotpAccount {
+  id: string;
+  userId: string;
+  issuer: string;
+  accountName: string;
+  secret: string;
+  algorithm: TotpAlgorithm;
+  digits: TotpDigits;
+  period: TotpPeriod;
+  category: string;
+  notes: string;
+  accentColor: string;
+  pinned: boolean;
+  createdAt: Timestamp;
+  updatedAt: Timestamp;
+}
+
+export interface TotpAccountInput {
+  issuer: string;
+  accountName: string;
+  secret: string;
+  algorithm: TotpAlgorithm;
+  digits: TotpDigits;
+  period: TotpPeriod;
+  category: string;
+  notes: string;
+  accentColor: string;
+  pinned: boolean;
+}
+
+export interface DecryptedBackupAccount {
+  issuer: string;
+  accountName: string;
+  secret: string;
+  algorithm?: TotpAlgorithm;
+  digits?: TotpDigits;
+  period?: TotpPeriod;
+  category?: string;
+  notes?: string;
+  accentColor?: string;
+  pinned?: boolean;
+}

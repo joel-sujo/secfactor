@@ -1,0 +1,149 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Private user account record created upon Google Sign-In.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID matching the document ID."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Verified Google account email address."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "User display name from Google profile."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Profile avatar URL or empty string."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was last updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "photoURL", "createdAt", "updatedAt"]
+    },
+    "TotpAccount": {
+      "title": "TOTP Authenticator Account",
+      "description": "A time-based one-time password (RFC 6238) account owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "issuer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "description": "Service or provider name (e.g., GitHub, AWS, Google)."
+        },
+        "accountName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Account identifier such as email or username."
+        },
+        "secret": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 256,
+          "pattern": "^[A-Z2-7=]+$",
+          "description": "Uppercase Base32-encoded shared secret key."
+        },
+        "algorithm": {
+          "type": "string",
+          "enum": ["SHA-1", "SHA-256", "SHA-512"],
+          "description": "HMAC hashing algorithm used for TOTP generation."
+        },
+        "digits": {
+          "type": "number",
+          "enum": [6, 8],
+          "description": "Number of digits in generated one-time codes."
+        },
+        "period": {
+          "type": "number",
+          "enum": [30, 60],
+          "description": "Rotation period in seconds."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Organizational category label."
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional user notes or recovery hints."
+        },
+        "accentColor": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Hex color accent for the issuer monogram."
+        },
+        "pinned": {
+          "type": "boolean",
+          "description": "Whether this account is pinned to the top of the vault."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account was last modified."
+        }
+      },
+      "required": [
+        "userId",
+        "issuer",
+        "accountName",
+        "secret",
+        "algorithm",
+        "digits",
+        "period",
+        "category",
+        "notes",
+        "accentColor",
+        "pinned",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles keyed by Firebase Auth UID."
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/TotpAccount" },
+      "description": "Private subcollection of 2FA TOTP accounts belonging strictly to {userId}."
+    }
+  }
+}

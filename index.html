@@ -1,0 +1,3345 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>secfactor — Two-Factor Authentication</title>
+    <meta
+      name="description"
+      content="secfactor is a cloud-synced two-factor authentication (TOTP) web app with Google Account sign-in, QR scanning, and encrypted vault backups."
+    />
+    <meta property="og:title" content="secfactor — Two-Factor Authentication" />
+    <meta
+      property="og:description"
+      content="secfactor is a cloud-synced two-factor authentication (TOTP) web app with Google Account sign-in, QR scanning, and encrypted vault backups."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://secfactor.github.io/secfactor/" />
+    <link rel="canonical" href="https://secfactor.github.io/secfactor/" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link
+      id="favicon"
+      rel="icon"
+      type="image/png"
+      href="./assets/aistudio/secfactor_e1c6e279.png"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #08101e;
+        --bg-sidebar: #0a1324;
+        --surface: #0e192d;
+        --surface-hover: #12223d;
+        --border: rgba(51, 65, 85, 0.55);
+        --border-strong: rgba(71, 85, 105, 0.8);
+        --text: #f1f5f9;
+        --text-strong: #ffffff;
+        --text-muted: #94a3b8;
+        --text-dim: #64748b;
+        --cyan: #22d3ee;
+        --sky: #38bdf8;
+        --sky-btn: #0ea5e9;
+        --sky-btn-hover: #38bdf8;
+        --blue: #2563eb;
+        --emerald: #10b981;
+        --emerald-light: #34d399;
+        --amber: #f59e0b;
+        --red: #ef4444;
+        --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        color-scheme: dark;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        min-height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      button,
+      input,
+      select,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+
+      button {
+        cursor: pointer;
+        border: 0;
+        background: transparent;
+      }
+
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--sky);
+        outline-offset: 2px;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      .font-mono {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Scrollbars */
+      ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: var(--bg);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #1e2d47;
+        border-radius: 4px;
+      }
+
+      /* Brand Lockup */
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+      }
+      .brand-icon {
+        position: relative;
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        overflow: hidden;
+        background: #0a1426;
+        border: 1px solid rgba(34, 211, 238, 0.25);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .brand-icon.lg {
+        width: 64px;
+        height: 64px;
+        border-radius: 16px;
+      }
+      .brand-icon.xl {
+        width: 80px;
+        height: 80px;
+        border-radius: 20px;
+      }
+      .brand-icon img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .brand-wordmark {
+        font-weight: 700;
+        font-size: 19px;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+      }
+      .brand-wordmark .sec {
+        color: #fff;
+      }
+      .brand-wordmark .factor {
+        color: var(--sky);
+      }
+
+      /* Buttons */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 10px 16px;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 600;
+        white-space: nowrap;
+        transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      }
+      .btn-primary {
+        background: var(--sky-btn);
+        color: #08101e;
+      }
+      .btn-primary:hover:not(:disabled) {
+        background: var(--sky-btn-hover);
+      }
+      .btn-secondary {
+        background: #17243b;
+        color: #f1f5f9;
+        border: 1px solid var(--border);
+      }
+      .btn-secondary:hover:not(:disabled) {
+        background: #1e2f4d;
+      }
+      .btn-ghost {
+        color: var(--text-muted);
+      }
+      .btn-ghost:hover:not(:disabled) {
+        color: #fff;
+        background: rgba(148, 163, 184, 0.1);
+      }
+      .btn-danger {
+        background: var(--red);
+        color: #fff;
+      }
+      .btn-danger:hover:not(:disabled) {
+        background: #f87171;
+      }
+      .btn-emerald {
+        background: var(--emerald);
+        color: #052e1e;
+      }
+      .btn-emerald:hover:not(:disabled) {
+        background: var(--emerald-light);
+      }
+      .btn-google {
+        background: #ffffff;
+        color: #0f172a;
+        padding: 13px 22px;
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .btn-google:hover:not(:disabled) {
+        background: #f1f5f9;
+      }
+      .icon-btn {
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-muted);
+        transition: background-color 0.15s ease, color 0.15s ease;
+        flex-shrink: 0;
+      }
+      .icon-btn:hover {
+        color: #fff;
+        background: rgba(148, 163, 184, 0.12);
+      }
+      .icon-btn.active {
+        color: var(--cyan);
+        background: rgba(34, 211, 238, 0.1);
+      }
+      .icon-btn.danger:hover {
+        color: #f87171;
+        background: rgba(239, 68, 68, 0.12);
+      }
+
+      /* Loading Screen */
+      .boot-screen {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        padding: 24px;
+        text-align: center;
+      }
+      .boot-text {
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+
+      /* Sign-In Landing */
+      .landing {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+      }
+      .landing-header {
+        border-bottom: 1px solid var(--border);
+        background: rgba(8, 16, 30, 0.9);
+        backdrop-filter: blur(12px);
+      }
+      .landing-header-inner {
+        max-width: 1152px;
+        margin: 0 auto;
+        padding: 16px 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+      }
+      .landing-nav {
+        display: flex;
+        align-items: center;
+        gap: 24px;
+        font-size: 14px;
+        color: var(--text-muted);
+      }
+      .landing-nav a:hover {
+        color: #fff;
+      }
+      @media (max-width: 640px) {
+        .landing-nav {
+          display: none;
+        }
+      }
+      .landing-main {
+        flex: 1;
+        display: flex;
+        align-items: center;
+      }
+      .hero-grid {
+        width: 100%;
+        max-width: 1152px;
+        margin: 0 auto;
+        padding: 56px 24px;
+        display: grid;
+        grid-template-columns: repeat(12, 1fr);
+        gap: 48px;
+        align-items: center;
+      }
+      .hero-left {
+        grid-column: span 6;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+      }
+      .hero-right {
+        grid-column: span 6;
+      }
+      @media (max-width: 960px) {
+        .hero-left,
+        .hero-right {
+          grid-column: span 12;
+        }
+        .hero-grid {
+          padding: 40px 20px;
+          gap: 32px;
+        }
+      }
+      .hero-brand-lockup {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .hero-title {
+        margin: 0;
+        font-size: clamp(2.25rem, 4.4vw, 3.25rem);
+        line-height: 1.08;
+        font-weight: 700;
+        letter-spacing: -0.025em;
+        color: #fff;
+        text-wrap: balance;
+      }
+      .hero-copy {
+        margin: 0;
+        font-size: 16px;
+        line-height: 1.65;
+        color: var(--text-muted);
+        max-width: 540px;
+      }
+      .hero-note {
+        margin: 0;
+        font-size: 12px;
+        color: var(--text-dim);
+      }
+      .error-inline {
+        color: #f87171;
+        font-size: 13px;
+        margin: 0;
+      }
+      .preview-card {
+        background: var(--surface);
+        border: 1px solid var(--border-strong);
+        border-radius: 18px;
+        padding: 24px;
+      }
+      .preview-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-bottom: 18px;
+        border-bottom: 1px solid var(--border);
+      }
+      .preview-row {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding: 15px 10px;
+        margin: 0 -10px;
+        border-radius: 12px;
+        text-align: left;
+        border-bottom: 1px solid rgba(51, 65, 85, 0.35);
+        transition: background-color 0.15s ease;
+      }
+      .preview-row:last-of-type {
+        border-bottom: none;
+      }
+      .preview-row:hover {
+        background: rgba(148, 163, 184, 0.08);
+      }
+      .preview-code {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        color: #7dd3fc;
+      }
+      .preview-foot {
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        font-size: 12px;
+        color: var(--text-dim);
+      }
+      .features-section {
+        border-top: 1px solid var(--border);
+        background: var(--bg-sidebar);
+      }
+      .features-grid {
+        max-width: 1152px;
+        margin: 0 auto;
+        padding: 44px 24px;
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 32px;
+      }
+      @media (max-width: 800px) {
+        .features-grid {
+          grid-template-columns: 1fr;
+          gap: 24px;
+        }
+      }
+      .feature-item h3 {
+        margin: 0 0 8px;
+        font-size: 14px;
+        font-weight: 600;
+        color: #fff;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .feature-item p {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.6;
+        color: var(--text-muted);
+      }
+      .landing-footer {
+        border-top: 1px solid rgba(51, 65, 85, 0.4);
+        padding: 18px 24px;
+        font-size: 12px;
+        color: var(--text-dim);
+      }
+      .landing-footer-inner {
+        max-width: 1152px;
+        margin: 0 auto;
+        display: flex;
+        justify-content: space-between;
+      }
+
+      /* Authenticated Workspace */
+      .workspace {
+        min-height: 100vh;
+        display: flex;
+      }
+      .sidebar {
+        width: 260px;
+        flex-shrink: 0;
+        background: var(--bg-sidebar);
+        border-right: 1px solid var(--border);
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        position: sticky;
+        top: 0;
+        height: 100vh;
+        overflow-y: auto;
+      }
+      .drawer-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 45;
+        background: rgba(0, 0, 0, 0.65);
+        backdrop-filter: blur(2px);
+      }
+      @media (max-width: 1024px) {
+        .sidebar {
+          position: fixed;
+          left: 0;
+          top: 0;
+          bottom: 0;
+          z-index: 50;
+          transform: translateX(-100%);
+          transition: transform 0.2s ease;
+        }
+        .sidebar.open {
+          transform: translateX(0);
+        }
+      }
+      .sidebar-top {
+        display: flex;
+        flex-direction: column;
+        gap: 22px;
+      }
+      .nav-group {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+      .nav-label {
+        font-size: 12px;
+        color: var(--text-dim);
+        padding: 0 10px 6px;
+        font-weight: 500;
+      }
+      .nav-item {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 9px 10px;
+        border-radius: 9px;
+        font-size: 14px;
+        color: var(--text-muted);
+        transition: background-color 0.15s ease, color 0.15s ease;
+        text-align: left;
+      }
+      .nav-item:hover {
+        color: #f1f5f9;
+        background: rgba(148, 163, 184, 0.08);
+      }
+      .nav-item.active {
+        background: var(--surface-hover);
+        color: #fff;
+        font-weight: 500;
+      }
+      .nav-item-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .nav-item.privacy-on {
+        background: rgba(16, 185, 129, 0.12);
+        color: #6ee7b7;
+      }
+      .nav-count {
+        font-family: var(--font-mono);
+        font-size: 12px;
+        color: var(--text-dim);
+        font-variant-numeric: tabular-nums;
+      }
+      .sidebar-tools {
+        border-top: 1px solid var(--border);
+        padding-top: 16px;
+      }
+      .profile-box {
+        border-top: 1px solid var(--border);
+        padding-top: 16px;
+        margin-top: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .profile-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .avatar {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 1px solid var(--border-strong);
+        flex-shrink: 0;
+      }
+      .avatar-fallback {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        background: rgba(56, 189, 248, 0.2);
+        color: #7dd3fc;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        font-weight: 700;
+        flex-shrink: 0;
+      }
+      .profile-meta {
+        min-width: 0;
+        flex: 1;
+      }
+      .profile-name {
+        font-size: 13px;
+        font-weight: 600;
+        color: #fff;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .profile-email {
+        font-size: 12px;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* Main Area */
+      .main-col {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        background: rgba(8, 16, 30, 0.94);
+        backdrop-filter: blur(12px);
+        border-bottom: 1px solid var(--border);
+      }
+      .topbar-inner {
+        padding: 15px 28px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+      }
+      .topbar-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+      .menu-toggle {
+        display: none;
+      }
+      @media (max-width: 1024px) {
+        .menu-toggle {
+          display: inline-flex;
+        }
+        .topbar-inner {
+          padding: 14px 18px;
+        }
+      }
+      .page-title {
+        margin: 0;
+        font-size: 19px;
+        font-weight: 600;
+        color: #fff;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .page-sub {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--text-muted);
+        white-space: nowrap;
+      }
+      .topbar-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+      }
+      .search-wrap {
+        position: relative;
+        width: 240px;
+      }
+      .search-wrap svg {
+        position: absolute;
+        left: 11px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--text-dim);
+        pointer-events: none;
+      }
+      .search-input {
+        width: 100%;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 8px 12px 8px 34px;
+        font-size: 13px;
+        color: #fff;
+      }
+      .search-input::placeholder {
+        color: var(--text-dim);
+      }
+      .search-input:focus {
+        outline: none;
+        border-color: var(--sky);
+      }
+      .layout-switch {
+        display: inline-flex;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 3px;
+      }
+      .layout-btn {
+        width: 30px;
+        height: 28px;
+        border-radius: 7px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--text-muted);
+      }
+      .layout-btn.active {
+        background: #1e2d47;
+        color: #fff;
+      }
+      .mobile-search {
+        display: none;
+        padding: 14px 18px 0;
+      }
+      @media (max-width: 760px) {
+        .search-wrap.desktop {
+          display: none;
+        }
+        .mobile-search {
+          display: block;
+        }
+        .layout-switch {
+          display: none;
+        }
+      }
+      .cycle-track {
+        height: 2px;
+        width: 100%;
+        background: #0f172a;
+        overflow: hidden;
+      }
+      .cycle-fill {
+        height: 100%;
+        width: 100%;
+        transform-origin: left center;
+        background: linear-gradient(90deg, #06b6d4, #2563eb, #10b981);
+        transition: transform 0.2s linear;
+      }
+
+      /* Vault Content */
+      .vault-main {
+        flex: 1;
+        padding: 28px;
+      }
+      @media (max-width: 1024px) {
+        .vault-main {
+          padding: 20px 18px;
+        }
+      }
+      .accounts-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 20px;
+      }
+      @media (max-width: 1280px) {
+        .accounts-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 720px) {
+        .accounts-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+      .accounts-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        max-width: 980px;
+      }
+
+      /* Account Card */
+      .acc-card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        transition: border-color 0.15s ease;
+      }
+      .acc-card:hover {
+        border-color: var(--border-strong);
+      }
+      .acc-head {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .acc-identity {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+      }
+      .monogram {
+        width: 42px;
+        height: 42px;
+        border-radius: 11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+        font-weight: 700;
+        flex-shrink: 0;
+      }
+      .acc-issuer {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 600;
+        color: #fff;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .acc-name {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--text-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .acc-mid {
+        margin: 20px 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .code-btn {
+        text-align: left;
+        padding: 4px 6px;
+        margin-left: -6px;
+        border-radius: 9px;
+        transition: background-color 0.15s ease;
+      }
+      .code-btn:hover {
+        background: rgba(148, 163, 184, 0.09);
+      }
+      .code-value {
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 29px;
+        font-weight: 700;
+        letter-spacing: 0.1em;
+        line-height: 1;
+        color: #fff;
+      }
+      .code-value.warn {
+        color: #fcd34d;
+      }
+      .code-value.danger {
+        color: #f87171;
+      }
+      .code-value.copied {
+        color: #34d399;
+      }
+      .code-meta {
+        margin-top: 8px;
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+      .acc-foot {
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .copy-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #7dd3fc;
+      }
+      .copy-pill:hover {
+        background: rgba(56, 189, 248, 0.1);
+      }
+      .copy-pill.copied {
+        color: #34d399;
+      }
+      .acc-actions {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+      }
+
+      /* List Row */
+      .acc-row {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 13px;
+        padding: 13px 16px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+      }
+      .acc-row:hover {
+        border-color: var(--border-strong);
+      }
+      .acc-row .acc-identity {
+        flex: 1;
+        min-width: 180px;
+      }
+      .acc-row .code-value {
+        font-size: 22px;
+      }
+
+      /* Countdown Ring */
+      .ring-wrap {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+      }
+      .ring-wrap svg {
+        transform: rotate(-90deg);
+      }
+      .ring-num {
+        position: absolute;
+        font-family: var(--font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 11px;
+        font-weight: 600;
+        color: #cbd5e1;
+      }
+      .ring-num.warn {
+        color: #fcd34d;
+      }
+      .ring-num.danger {
+        color: #f87171;
+      }
+
+      /* Empty State */
+      .empty-card {
+        max-width: 560px;
+        margin: 40px auto;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 40px 28px;
+        text-align: center;
+      }
+      .empty-card h2 {
+        margin: 18px 0 8px;
+        font-size: 20px;
+        color: #fff;
+      }
+      .empty-card p {
+        margin: 0 auto 24px;
+        font-size: 14px;
+        line-height: 1.6;
+        color: var(--text-muted);
+        max-width: 420px;
+      }
+      .empty-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+      }
+
+      /* Modals */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        background: rgba(0, 0, 0, 0.72);
+        backdrop-filter: blur(4px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 16px;
+        overflow-y: auto;
+      }
+      .modal-panel {
+        width: 100%;
+        max-width: 510px;
+        background: var(--surface);
+        border: 1px solid var(--border-strong);
+        border-radius: 18px;
+        overflow: hidden;
+        margin: auto;
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      }
+      .modal-panel.sm {
+        max-width: 400px;
+      }
+      .modal-head {
+        padding: 16px 22px;
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .modal-head h2 {
+        margin: 0;
+        font-size: 17px;
+        color: #fff;
+      }
+      .modal-head p {
+        margin: 3px 0 0;
+        font-size: 12px;
+        color: var(--text-muted);
+      }
+      .modal-body {
+        padding: 20px 22px 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .segmented {
+        display: grid;
+        gap: 4px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 11px;
+        padding: 4px;
+      }
+      .segmented.cols-3 {
+        grid-template-columns: repeat(3, 1fr);
+      }
+      .segmented.cols-2 {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .seg-btn {
+        padding: 8px 10px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--text-muted);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      .seg-btn.active {
+        background: #172744;
+        color: #fff;
+      }
+      .alert {
+        border-radius: 10px;
+        padding: 10px 14px;
+        font-size: 12px;
+        line-height: 1.5;
+      }
+      .alert.error {
+        background: rgba(239, 68, 68, 0.12);
+        border: 1px solid rgba(239, 68, 68, 0.3);
+        color: #fca5a5;
+      }
+      .alert.success {
+        background: rgba(16, 185, 129, 0.12);
+        border: 1px solid rgba(16, 185, 129, 0.3);
+        color: #6ee7b7;
+      }
+      .field-grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .field-grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 12px;
+      }
+      @media (max-width: 520px) {
+        .field-grid-2 {
+          grid-template-columns: 1fr;
+        }
+      }
+      .field-label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 12px;
+        font-weight: 500;
+        color: #cbd5e1;
+        margin-bottom: 6px;
+      }
+      .input,
+      .select,
+      .textarea {
+        width: 100%;
+        background: var(--bg);
+        border: 1px solid var(--border-strong);
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-size: 14px;
+        color: #fff;
+      }
+      .textarea {
+        resize: vertical;
+        font-family: var(--font-mono);
+        font-size: 12px;
+      }
+      .input::placeholder,
+      .textarea::placeholder {
+        color: #475569;
+      }
+      .input:focus,
+      .select:focus,
+      .textarea:focus {
+        outline: none;
+        border-color: var(--sky);
+      }
+      .secret-wrap {
+        position: relative;
+      }
+      .secret-wrap .input {
+        padding-right: 42px;
+        font-family: var(--font-mono);
+      }
+      .secret-eye {
+        position: absolute;
+        right: 6px;
+        top: 50%;
+        transform: translateY(-50%);
+      }
+      .presets {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .preset-btn {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 4px 10px;
+        font-size: 12px;
+        color: #cbd5e1;
+      }
+      .preset-btn:hover {
+        border-color: var(--sky);
+        color: #fff;
+      }
+      .swatches {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .swatch {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        opacity: 0.75;
+        transition: transform 0.15s ease, opacity 0.15s ease;
+      }
+      .swatch.active {
+        opacity: 1;
+        transform: scale(1.12);
+        box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px #fff;
+      }
+      .modal-foot {
+        padding-top: 14px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+      }
+      .qr-box {
+        position: relative;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        aspect-ratio: 4 / 3;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        text-align: center;
+      }
+      .qr-box video {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+      .qr-reticle {
+        position: relative;
+        z-index: 2;
+        width: 170px;
+        height: 170px;
+        border: 2px solid rgba(34, 211, 238, 0.9);
+        border-radius: 16px;
+        box-shadow: 0 0 0 999px rgba(8, 16, 30, 0.45);
+      }
+      .qr-export-img {
+        background: #f8fafc;
+        padding: 12px;
+        border-radius: 16px;
+        display: inline-block;
+      }
+      .qr-export-img img {
+        width: 210px;
+        height: 210px;
+        display: block;
+      }
+      .secret-box {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 10px 12px;
+        font-family: var(--font-mono);
+        font-size: 12px;
+        color: #e2e8f0;
+        word-break: break-all;
+        user-select: all;
+      }
+      .drop-btn {
+        width: 100%;
+        background: var(--bg);
+        border: 1px dashed var(--border-strong);
+        border-radius: 12px;
+        padding: 28px 18px;
+        text-align: center;
+        color: #cbd5e1;
+      }
+      .drop-btn:hover {
+        border-color: var(--sky);
+      }
+      .import-list {
+        max-height: 160px;
+        overflow-y: auto;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 4px 12px;
+      }
+      .import-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 0;
+        font-size: 12px;
+        border-bottom: 1px solid rgba(51, 65, 85, 0.45);
+      }
+      .import-row:last-child {
+        border-bottom: none;
+      }
+
+      /* Toast */
+      .toast {
+        position: fixed;
+        right: 20px;
+        bottom: 20px;
+        z-index: 80;
+        background: #0f2428;
+        border: 1px solid rgba(16, 185, 129, 0.4);
+        color: #a7f3d0;
+        border-radius: 12px;
+        padding: 11px 16px;
+        font-size: 13px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+      }
+      .toast.info {
+        background: #12223d;
+        border-color: var(--border-strong);
+        color: #f1f5f9;
+      }
+      .toast.error {
+        background: #3b0d14;
+        border-color: rgba(239, 68, 68, 0.5);
+        color: #fecaca;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <script type="module">
+      import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js';
+      import {
+        getAuth,
+        GoogleAuthProvider,
+        onAuthStateChanged,
+        signInWithPopup,
+        signOut,
+      } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js';
+      import {
+        collection,
+        deleteDoc,
+        doc,
+        getDoc,
+        getDocFromServer,
+        getFirestore,
+        limit,
+        onSnapshot,
+        query,
+        serverTimestamp,
+        setDoc,
+        updateDoc,
+        where,
+        writeBatch,
+      } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-firestore.js';
+
+      // --- Constants synchronized with firebase-blueprint.json & firestore.rules ---
+      const ICON_PRIMARY = './assets/aistudio/secfactor_e1c6e279.png';
+      const ICON_FALLBACK = './public/assets/aistudio/secfactor_e1c6e279.png';
+
+      const LIMITS = {
+        UID_MAX: 128,
+        EMAIL_MAX: 254,
+        DISPLAY_NAME_MAX: 100,
+        PHOTO_URL_MAX: 500,
+        ISSUER_MIN: 1,
+        ISSUER_MAX: 80,
+        ACCOUNT_NAME_MIN: 1,
+        ACCOUNT_NAME_MAX: 120,
+        SECRET_MIN: 8,
+        SECRET_MAX: 256,
+        CATEGORY_MIN: 1,
+        CATEGORY_MAX: 40,
+        NOTES_MAX: 300,
+      };
+      const REGEX_BASE32 = /^[A-Z2-7=]+$/;
+      const REGEX_HEX = /^#[0-9a-fA-F]{6}$/;
+      const VALID_ALGORITHMS = ['SHA-1', 'SHA-256', 'SHA-512'];
+      const VALID_DIGITS = [6, 8];
+      const VALID_PERIODS = [30, 60];
+      const CATEGORIES = ['General', 'Work', 'Development', 'Finance', 'Social'];
+      const ACCENT_COLORS = [
+        '#06b6d4',
+        '#2563eb',
+        '#10b981',
+        '#6366f1',
+        '#0ea5e9',
+        '#14b8a6',
+        '#f59e0b',
+        '#ec4899',
+      ];
+      const ISSUER_PRESETS = [
+        { issuer: 'GitHub', category: 'Development', accentColor: '#0ea5e9' },
+        { issuer: 'Google', category: 'General', accentColor: '#2563eb' },
+        { issuer: 'AWS', category: 'Work', accentColor: '#f59e0b' },
+        { issuer: 'Cloudflare', category: 'Development', accentColor: '#06b6d4' },
+        { issuer: 'Stripe', category: 'Finance', accentColor: '#6366f1' },
+        { issuer: 'Discord', category: 'Social', accentColor: '#14b8a6' },
+        { issuer: 'Slack', category: 'Work', accentColor: '#10b981' },
+        { issuer: 'Microsoft', category: 'Work', accentColor: '#2563eb' },
+      ];
+      const PREVIEW_ACCOUNTS = [
+        { issuer: 'GitHub', account: 'alex@company.dev', secret: 'JBSWY3DPEHPK3PXP', category: 'Development', accent: '#0ea5e9' },
+        { issuer: 'AWS Console', account: 'prod-admin', secret: 'MFRGGZDFMZTWQ2LK', category: 'Work', accent: '#f59e0b' },
+        { issuer: 'Stripe', account: 'billing@company.dev', secret: 'KRSXG5CTMVRXEZLU', category: 'Finance', accent: '#6366f1' },
+      ];
+      const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+      const OperationType = {
+        CREATE: 'create',
+        UPDATE: 'update',
+        DELETE: 'delete',
+        LIST: 'list',
+        GET: 'get',
+        WRITE: 'write',
+      };
+
+      // --- Inline SVG icons ---
+      const ICONS = {
+        shield: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/></svg>',
+        pin: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>',
+        folder: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>',
+        plus: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M12 5v14"/></svg>',
+        qr: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg>',
+        archive: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>',
+        eye: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/></svg>',
+        eyeOff: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>',
+        copy: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+        check: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>',
+        edit: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>',
+        trash: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>',
+        search: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>',
+        grid: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg>',
+        list: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/></svg>',
+        menu: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/><path d="M4 6h16"/><path d="M4 18h16"/></svg>',
+        x: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
+        logout: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>',
+        refresh: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>',
+        lock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+        upload: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>',
+        download: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>',
+        camera: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>',
+        google: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>',
+      };
+
+      // --- Utilities ---
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function normalizeSecret(input) {
+        return String(input || '').replace(/[\s\-_]/g, '').toUpperCase();
+      }
+
+      function isValidBase32(secret) {
+        const s = normalizeSecret(secret);
+        return s.length >= LIMITS.SECRET_MIN && s.length <= LIMITS.SECRET_MAX && REGEX_BASE32.test(s);
+      }
+
+      function sanitizeAccountInput(raw) {
+        return {
+          issuer: String(raw.issuer || '').trim().slice(0, LIMITS.ISSUER_MAX),
+          accountName: String(raw.accountName || '').trim().slice(0, LIMITS.ACCOUNT_NAME_MAX),
+          secret: normalizeSecret(raw.secret).slice(0, LIMITS.SECRET_MAX),
+          algorithm: VALID_ALGORITHMS.includes(raw.algorithm) ? raw.algorithm : 'SHA-1',
+          digits: VALID_DIGITS.includes(Number(raw.digits)) ? Number(raw.digits) : 6,
+          period: VALID_PERIODS.includes(Number(raw.period)) ? Number(raw.period) : 30,
+          category: (String(raw.category || '').trim() || 'General').slice(0, LIMITS.CATEGORY_MAX),
+          notes: String(raw.notes || '').trim().slice(0, LIMITS.NOTES_MAX),
+          accentColor: REGEX_HEX.test(raw.accentColor) ? raw.accentColor : ACCENT_COLORS[0],
+          pinned: Boolean(raw.pinned),
+        };
+      }
+
+      function validateAccountInput(input) {
+        if (input.issuer.length < LIMITS.ISSUER_MIN || input.issuer.length > LIMITS.ISSUER_MAX) {
+          return `Service name must be 1–${LIMITS.ISSUER_MAX} characters.`;
+        }
+        if (input.accountName.length < LIMITS.ACCOUNT_NAME_MIN || input.accountName.length > LIMITS.ACCOUNT_NAME_MAX) {
+          return `Account name must be 1–${LIMITS.ACCOUNT_NAME_MAX} characters.`;
+        }
+        if (!isValidBase32(input.secret)) {
+          return 'Secret key must be valid Base32 (A–Z, 2–7, min 8 characters).';
+        }
+        if (!VALID_ALGORITHMS.includes(input.algorithm)) return 'Unsupported algorithm.';
+        if (!VALID_DIGITS.includes(input.digits)) return 'Digits must be 6 or 8.';
+        if (!VALID_PERIODS.includes(input.period)) return 'Period must be 30 or 60 seconds.';
+        if (input.notes.length > LIMITS.NOTES_MAX) return `Notes max ${LIMITS.NOTES_MAX} characters.`;
+        if (!REGEX_HEX.test(input.accentColor)) return 'Invalid accent color.';
+        return null;
+      }
+
+      function base32ToBytes(input) {
+        const cleaned = normalizeSecret(input).replace(/=+$/, '');
+        if (!cleaned) throw new Error('Empty secret');
+        let bits = 0;
+        let value = 0;
+        const out = [];
+        for (let i = 0; i < cleaned.length; i++) {
+          const idx = BASE32_ALPHABET.indexOf(cleaned[i]);
+          if (idx === -1) throw new Error('Invalid Base32 char');
+          value = (value << 5) | idx;
+          bits += 5;
+          if (bits >= 8) {
+            out.push((value >>> (bits - 8)) & 0xff);
+            bits -= 8;
+          }
+        }
+        return new Uint8Array(out);
+      }
+
+      function generateRandomBase32Secret(len = 32) {
+        const bytes = new Uint8Array(len);
+        crypto.getRandomValues(bytes);
+        let out = '';
+        for (let i = 0; i < len; i++) out += BASE32_ALPHABET[bytes[i] % BASE32_ALPHABET.length];
+        return out;
+      }
+
+      function generateAccountId() {
+        const bytes = new Uint8Array(12);
+        crypto.getRandomValues(bytes);
+        return 'acc_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      }
+
+      async function generateTotpCode(secret, algorithm = 'SHA-1', digits = 6, period = 30, tsMs = Date.now()) {
+        const keyBytes = base32ToBytes(secret);
+        const counter = Math.floor(tsMs / 1000 / period);
+        const buf = new ArrayBuffer(8);
+        const view = new DataView(buf);
+        view.setUint32(0, Math.floor(counter / 0x100000000), false);
+        view.setUint32(4, counter >>> 0, false);
+
+        const cryptoKey = await crypto.subtle.importKey(
+          'raw',
+          keyBytes,
+          { name: 'HMAC', hash: { name: algorithm } },
+          false,
+          ['sign']
+        );
+        const hmac = new Uint8Array(await crypto.subtle.sign('HMAC', cryptoKey, buf));
+        const offset = hmac[hmac.length - 1] & 0x0f;
+        const bin =
+          ((hmac[offset] & 0x7f) << 24) |
+          ((hmac[offset + 1] & 0xff) << 16) |
+          ((hmac[offset + 2] & 0xff) << 8) |
+          (hmac[offset + 3] & 0xff);
+        const mod = digits === 8 ? 100000000 : 1000000;
+        return String(bin % mod).padStart(digits, '0');
+      }
+
+      function formatTotpCode(code) {
+        if (code.length === 6) return `${code.slice(0, 3)} ${code.slice(3)}`;
+        if (code.length === 8) return `${code.slice(0, 4)} ${code.slice(4)}`;
+        return code;
+      }
+
+      function formatSecretGrouped(secret) {
+        return normalizeSecret(secret).replace(/(.{4})/g, '$1 ').trim();
+      }
+
+      function getProgress(period = 30, tsMs = Date.now()) {
+        const s = tsMs / 1000;
+        const elapsed = s % period;
+        const remaining = Math.max(0, period - elapsed);
+        return {
+          remainingInt: Math.ceil(remaining),
+          fraction: Math.max(0, Math.min(1, remaining / period)),
+          step: Math.floor(s / period),
+        };
+      }
+
+      function buildOtpAuthUri(acc) {
+        const label = `${encodeURIComponent(acc.issuer)}:${encodeURIComponent(acc.accountName)}`;
+        const q = new URLSearchParams({
+          secret: normalizeSecret(acc.secret),
+          issuer: acc.issuer,
+          algorithm: acc.algorithm.replace('-', ''),
+          digits: String(acc.digits),
+          period: String(acc.period),
+        });
+        return `otpauth://totp/${label}?${q.toString()}`;
+      }
+
+      function parseOtpAuthUri(uri) {
+        const trimmed = String(uri || '').trim();
+        if (!trimmed.toLowerCase().startsWith('otpauth://totp/')) {
+          throw new Error('URI must start with otpauth://totp/');
+        }
+        const parsed = new URL(trimmed);
+        const secret = normalizeSecret(parsed.searchParams.get('secret') || '');
+        if (!isValidBase32(secret)) throw new Error('Missing or invalid Base32 secret.');
+        const rawLabel = decodeURIComponent(parsed.pathname.replace(/^\/+/, ''));
+        let labelIssuer = '';
+        let accountName = rawLabel;
+        if (rawLabel.includes(':')) {
+          const i = rawLabel.indexOf(':');
+          labelIssuer = rawLabel.slice(0, i).trim();
+          accountName = rawLabel.slice(i + 1).trim();
+        }
+        const issuer = (parsed.searchParams.get('issuer')?.trim() || labelIssuer || 'Unknown Service').slice(0, 80);
+        const rawAlgo = (parsed.searchParams.get('algorithm') || 'SHA1').toUpperCase().replace(/[^A-Z0-9]/g, '');
+        const algorithm = rawAlgo === 'SHA256' ? 'SHA-256' : rawAlgo === 'SHA512' ? 'SHA-512' : 'SHA-1';
+        const dNum = Number(parsed.searchParams.get('digits') || 6);
+        const digits = VALID_DIGITS.includes(dNum) ? dNum : 6;
+        const pNum = Number(parsed.searchParams.get('period') || 30);
+        const period = VALID_PERIODS.includes(pNum) ? pNum : 30;
+        return { issuer, accountName: (accountName || issuer).slice(0, 120), secret, algorithm, digits, period };
+      }
+
+      // AES-256-GCM + PBKDF2-SHA256 encrypted backups
+      function bytesToB64(bytes) {
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        return btoa(bin);
+      }
+      function b64ToBytes(b64) {
+        const bin = atob(b64);
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+      }
+      async function deriveKey(passphrase, salt) {
+        const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+        return crypto.subtle.deriveKey(
+          { name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' },
+          base,
+          { name: 'AES-GCM', length: 256 },
+          false,
+          ['encrypt', 'decrypt']
+        );
+      }
+      async function encryptBackup(accounts, passphrase) {
+        const salt = crypto.getRandomValues(new Uint8Array(16));
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const key = await deriveKey(passphrase, salt);
+        const ct = await crypto.subtle.encrypt(
+          { name: 'AES-GCM', iv },
+          key,
+          new TextEncoder().encode(JSON.stringify({ accounts }))
+        );
+        return {
+          app: 'secfactor',
+          version: 1,
+          encrypted: true,
+          kdf: 'PBKDF2-SHA256',
+          iterations: 150000,
+          cipher: 'AES-256-GCM',
+          salt: bytesToB64(salt),
+          iv: bytesToB64(iv),
+          ciphertext: bytesToB64(new Uint8Array(ct)),
+          exportedAt: new Date().toISOString(),
+          count: accounts.length,
+        };
+      }
+      async function decryptBackup(payload, passphrase) {
+        const key = await deriveKey(passphrase, b64ToBytes(payload.salt));
+        let buf;
+        try {
+          buf = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64ToBytes(payload.iv) }, key, b64ToBytes(payload.ciphertext));
+        } catch {
+          throw new Error('Incorrect passphrase or corrupted backup file.');
+        }
+        const parsed = JSON.parse(new TextDecoder().decode(buf));
+        if (!Array.isArray(parsed.accounts)) throw new Error('Invalid backup structure.');
+        return parsed.accounts;
+      }
+
+      function downloadJson(obj, filename) {
+        const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
+
+      function ringHtml(remainingInt, fraction, size = 42, stroke = 3.5) {
+        const r = (size - stroke) / 2;
+        const c = 2 * Math.PI * r;
+        const offset = c * (1 - fraction);
+        const color = remainingInt <= 5 ? '#ef4444' : remainingInt <= 10 ? '#f59e0b' : '#22d3ee';
+        const cls = remainingInt <= 5 ? 'danger' : remainingInt <= 10 ? 'warn' : '';
+        return `
+          <div class="ring-wrap" style="width:${size}px;height:${size}px" title="Rotates in ${remainingInt}s">
+            <svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" aria-hidden="true">
+              <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(148,163,184,0.16)" stroke-width="${stroke}"/>
+              <circle class="ring-arc" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-dasharray="${c}" stroke-dashoffset="${offset}" stroke-linecap="round"/>
+            </svg>
+            <span class="ring-num ${cls}">${remainingInt}</span>
+          </div>
+        `;
+      }
+
+      function brandImgHtml() {
+        return `<img src="${ICON_PRIMARY}" alt="secfactor icon" referrerpolicy="no-referrer" data-secfactor-icon="1" />`;
+      }
+
+      function attachIconFallbacks(root = document) {
+        root.querySelectorAll('img[data-secfactor-icon]').forEach((img) => {
+          img.addEventListener('error', function onErr() {
+            if (!img.dataset.triedFallback) {
+              img.dataset.triedFallback = '1';
+              img.src = ICON_FALLBACK;
+            } else {
+              img.removeEventListener('error', onErr);
+              const parent = img.parentElement;
+              if (parent) parent.innerHTML = ICONS.shield;
+            }
+          });
+        });
+      }
+
+      // Sync favicon fallback if running directly from raw GitHub repo root
+      const fav = document.getElementById('favicon');
+      if (fav) {
+        const probe = new Image();
+        probe.onerror = () => { fav.href = ICON_FALLBACK; };
+        probe.src = ICON_PRIMARY;
+      }
+
+      // --- State ---
+      const appEl = document.getElementById('app');
+      let auth, db, googleProvider;
+      let unsubscribeAccounts = null;
+      let cameraStream = null;
+      let scanRaf = null;
+      let toastTimer = null;
+      let lastStep30 = -1;
+      let lastStep60 = -1;
+
+      const state = {
+        bootError: null,
+        authReady: false,
+        user: null,
+        profileReady: false,
+        signingIn: false,
+        authError: null,
+        accounts: [],
+        loadingAccounts: false,
+        codes: {},
+        previewCodes: ['------', '------', '------'],
+        previewCopied: null,
+        filter: 'all',
+        search: '',
+        layout: 'grid',
+        privacyBlur: false,
+        drawerOpen: false,
+        copiedId: null,
+        toast: null,
+        modal: null, // { type: 'account'|'qr'|'backup'|'delete', ... }
+      };
+
+      function showToast(message, tone = 'success') {
+        state.toast = { message, tone };
+        renderToast();
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          state.toast = null;
+          renderToast();
+        }, 2400);
+      }
+
+      function renderToast() {
+        document.querySelectorAll('.toast').forEach((el) => el.remove());
+        if (!state.toast) return;
+        const div = document.createElement('div');
+        div.className = `toast ${state.toast.tone}`;
+        div.setAttribute('role', 'status');
+        div.innerHTML = `${state.toast.tone === 'success' ? ICONS.check : ''}<span>${escapeHtml(state.toast.message)}</span>`;
+        document.body.appendChild(div);
+      }
+
+      function handleFirestoreError(error, operationType, path) {
+        const errInfo = {
+          error: error instanceof Error ? error.message : String(error),
+          operationType,
+          path,
+          authInfo: {
+            userId: auth?.currentUser?.uid,
+            email: auth?.currentUser?.email,
+            emailVerified: auth?.currentUser?.emailVerified,
+            isAnonymous: auth?.currentUser?.isAnonymous,
+            tenantId: auth?.currentUser?.tenantId,
+            providerInfo: auth?.currentUser?.providerData?.map((p) => ({
+              providerId: p.providerId,
+              email: p.email,
+            })) || [],
+          },
+        };
+        console.error('Firestore Error: ', JSON.stringify(errInfo));
+        return new Error(errInfo.error || 'Firestore permission or network error.');
+      }
+
+      function stopCamera() {
+        if (scanRaf) {
+          cancelAnimationFrame(scanRaf);
+          scanRaf = null;
+        }
+        if (cameraStream) {
+          cameraStream.getTracks().forEach((t) => t.stop());
+          cameraStream = null;
+        }
+      }
+
+      function closeModal() {
+        stopCamera();
+        state.modal = null;
+        render();
+      }
+
+      async function recomputePreviewCodes() {
+        const now = Date.now();
+        try {
+          state.previewCodes = await Promise.all(
+            PREVIEW_ACCOUNTS.map((p) => generateTotpCode(p.secret, 'SHA-1', 6, 30, now))
+          );
+        } catch {
+          // ignore
+        }
+      }
+
+      async function recomputeAccountCodes() {
+        const now = Date.now();
+        const entries = await Promise.all(
+          state.accounts.map(async (acc) => {
+            try {
+              const code = await generateTotpCode(acc.secret, acc.algorithm, acc.digits, acc.period, now);
+              return [acc.id, code];
+            } catch {
+              return [acc.id, acc.digits === 8 ? '--------' : '------'];
+            }
+          })
+        );
+        state.codes = Object.fromEntries(entries);
+      }
+
+      function updateLiveTimersOnly() {
+        const now = Date.now();
+        const p30 = getProgress(30, now);
+        const p60 = getProgress(60, now);
+
+        const globalSec = document.getElementById('global-sec');
+        if (globalSec) globalSec.textContent = `${p30.remainingInt}s`;
+
+        const cycleFill = document.getElementById('cycle-fill');
+        if (cycleFill) {
+          cycleFill.style.transform = `scaleX(${p30.fraction})`;
+          cycleFill.style.background =
+            p30.remainingInt <= 5
+              ? '#ef4444'
+              : p30.remainingInt <= 10
+                ? '#f59e0b'
+                : 'linear-gradient(90deg, #06b6d4, #2563eb, #10b981)';
+        }
+
+        // Update preview rings
+        const prevRing = document.getElementById('preview-ring-slot');
+        if (prevRing) prevRing.innerHTML = ringHtml(p30.remainingInt, p30.fraction, 38, 3);
+
+        // Update account rings & code colors without blowing away focus
+        document.querySelectorAll('[data-ring-id]').forEach((el) => {
+          const period = Number(el.dataset.period) === 60 ? 60 : 30;
+          const pr = period === 60 ? p60 : p30;
+          el.innerHTML = ringHtml(pr.remainingInt, pr.fraction, el.dataset.layout === 'list' ? 36 : 44, 3.5);
+        });
+        document.querySelectorAll('[data-code-id]').forEach((el) => {
+          const id = el.dataset.codeId;
+          const period = Number(el.dataset.period) === 60 ? 60 : 30;
+          const pr = period === 60 ? p60 : p30;
+          el.classList.remove('warn', 'danger');
+          if (state.copiedId !== id) {
+            if (pr.remainingInt <= 5) el.classList.add('danger');
+            else if (pr.remainingInt <= 10) el.classList.add('warn');
+          }
+        });
+
+        // Recompute codes only when a time window flips
+        if (p30.step !== lastStep30 || p60.step !== lastStep60) {
+          lastStep30 = p30.step;
+          lastStep60 = p60.step;
+          if (!state.user) {
+            void recomputePreviewCodes().then(() => {
+              PREVIEW_ACCOUNTS.forEach((_, idx) => {
+                const slot = document.getElementById(`preview-code-${idx}`);
+                if (slot) slot.textContent = formatTotpCode(state.previewCodes[idx] || '------');
+              });
+            });
+          } else if (state.accounts.length > 0) {
+            void recomputeAccountCodes().then(() => {
+              state.accounts.forEach((acc) => {
+                const el = document.querySelector(`[data-code-id="${acc.id}"]`);
+                if (el && el.dataset.masked !== '1') {
+                  el.textContent = formatTotpCode(state.codes[acc.id] || '------');
+                }
+              });
+            });
+          }
+          // Refresh live preview code inside Add/Edit modal
+          if (state.modal?.type === 'account' && isValidBase32(state.modal.form.secret)) {
+            const f = state.modal.form;
+            void generateTotpCode(f.secret, f.algorithm, f.digits, f.period, now).then((c) => {
+              const prevEl = document.getElementById('modal-live-code');
+              if (prevEl) prevEl.textContent = formatTotpCode(c);
+            });
+          }
+        }
+      }
+
+      // --- Render Helpers ---
+      function renderSignIn() {
+        const p30 = getProgress(30, Date.now());
+        appEl.innerHTML = `
+          <div class="landing">
+            <header class="landing-header">
+              <div class="landing-header-inner">
+                <div class="brand">
+                  <div class="brand-icon">${brandImgHtml()}</div>
+                  <span class="brand-wordmark"><span class="sec">sec</span><span class="factor">factor</span></span>
+                </div>
+                <nav class="landing-nav">
+                  <a href="#features">Features</a>
+                  <a href="#security">Security</a>
+                </nav>
+                <button class="btn btn-primary" id="btn-header-signin" ${state.signingIn ? 'disabled' : ''}>
+                  ${state.signingIn ? 'Signing in…' : 'Sign in'}
+                </button>
+              </div>
+            </header>
+
+            <main class="landing-main">
+              <div class="hero-grid">
+                <div class="hero-left">
+                  <div class="hero-brand-lockup">
+                    <div class="brand-icon lg">${brandImgHtml()}</div>
+                    <div>
+                      <div class="brand-wordmark" style="font-size:24px"><span class="sec">sec</span><span class="factor">factor</span></div>
+                      <div style="font-size:12px;color:var(--text-muted)">Second-Factor Authentication</div>
+                    </div>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:14px">
+                    <h1 class="hero-title">One-time codes, synced to your Google account.</h1>
+                    <p class="hero-copy">
+                      Keep your 2FA tokens ready on every browser. Generate RFC 6238 TOTP codes locally with Web Crypto,
+                      scan QR screenshots directly, and export AES-256 encrypted backups whenever you need them.
+                    </p>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start">
+                    <button class="btn btn-google" id="btn-google-signin" ${state.signingIn ? 'disabled' : ''}>
+                      ${ICONS.google}
+                      <span>${state.signingIn ? 'Opening Google Sign-In…' : 'Continue with Google'}</span>
+                    </button>
+                    ${state.authError ? `<p class="error-inline" role="alert">${escapeHtml(state.authError)}</p>` : ''}
+                    <p class="hero-note">Your 2FA vault is isolated to your verified Google account UID.</p>
+                  </div>
+                </div>
+
+                <div class="hero-right">
+                  <div class="preview-card">
+                    <div class="preview-head">
+                      <div>
+                        <div style="font-size:14px;font-weight:600;color:#fff">Interactive Vault Preview</div>
+                        <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Sample tokens generated live in your browser</div>
+                      </div>
+                      <div id="preview-ring-slot">${ringHtml(p30.remainingInt, p30.fraction, 38, 3)}</div>
+                    </div>
+                    <div>
+                      ${PREVIEW_ACCOUNTS.map((item, idx) => `
+                        <button type="button" class="preview-row" data-preview-idx="${idx}">
+                          <div class="acc-identity">
+                            <div class="monogram" style="background:${item.accent}24;color:${item.accent}">${escapeHtml(item.issuer.slice(0, 2).toUpperCase())}</div>
+                            <div style="min-width:0">
+                              <div class="acc-issuer">${escapeHtml(item.issuer)}</div>
+                              <div class="acc-name">${escapeHtml(item.account)} · ${escapeHtml(item.category)}</div>
+                            </div>
+                          </div>
+                          <div style="display:flex;align-items:center;gap:10px;flex-shrink:0">
+                            <span class="preview-code" id="preview-code-${idx}">${escapeHtml(formatTotpCode(state.previewCodes[idx] || '------'))}</span>
+                            <span class="icon-btn" style="color:${state.previewCopied === idx ? '#34d399' : 'var(--text-muted)'}">${state.previewCopied === idx ? ICONS.check : ICONS.copy}</span>
+                          </div>
+                        </button>
+                      `).join('')}
+                    </div>
+                    <div class="preview-foot">
+                      <span>Click any code above to copy</span>
+                      <span>RFC 6238 · HMAC-SHA1</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </main>
+
+            <section id="features" class="features-section">
+              <div id="security" class="features-grid">
+                <div class="feature-item">
+                  <h3><span style="color:#22d3ee">${ICONS.refresh}</span> Real-Time TOTP Engine</h3>
+                  <p>Supports SHA-1, SHA-256, and SHA-512 algorithms with 6 or 8 digit codes and 30s or 60s rotation intervals computed locally.</p>
+                </div>
+                <div class="feature-item">
+                  <h3><span style="color:#38bdf8">${ICONS.qr}</span> QR Scan & Export</h3>
+                  <p>Import accounts via webcam, QR screenshot, or otpauth URI. Render scannable QR codes to transfer tokens back to mobile.</p>
+                </div>
+                <div class="feature-item">
+                  <h3><span style="color:#10b981">${ICONS.lock}</span> Encrypted Vault Backups</h3>
+                  <p>Export your accounts protected by AES-256-GCM with a 150,000-iteration PBKDF2-SHA256 passphrase in your browser.</p>
+                </div>
+              </div>
+            </section>
+
+            <footer class="landing-footer">
+              <div class="landing-footer-inner">
+                <span>secfactor</span>
+                <span>Two-Factor Authentication</span>
+              </div>
+            </footer>
+          </div>
+        `;
+
+        attachIconFallbacks(appEl);
+        const startSignIn = () => void handleSignIn();
+        document.getElementById('btn-header-signin')?.addEventListener('click', startSignIn);
+        document.getElementById('btn-google-signin')?.addEventListener('click', startSignIn);
+        appEl.querySelectorAll('[data-preview-idx]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const idx = Number(btn.dataset.previewIdx);
+            const code = state.previewCodes[idx];
+            if (!code || code.includes('-')) return;
+            try {
+              await navigator.clipboard.writeText(code);
+              state.previewCopied = idx;
+              showToast('Copied preview code');
+              render();
+              setTimeout(() => {
+                if (state.previewCopied === idx) {
+                  state.previewCopied = null;
+                  if (!state.user) render();
+                }
+              }, 1500);
+            } catch {
+              showToast('Clipboard copy blocked by browser', 'error');
+            }
+          });
+        });
+      }
+
+      function filteredAccounts() {
+        const q = state.search.trim().toLowerCase();
+        return state.accounts.filter((acc) => {
+          if (state.filter === 'pinned' && !acc.pinned) return false;
+          if (state.filter !== 'all' && state.filter !== 'pinned' && acc.category !== state.filter) return false;
+          if (!q) return true;
+          return (
+            acc.issuer.toLowerCase().includes(q) ||
+            acc.accountName.toLowerCase().includes(q) ||
+            acc.category.toLowerCase().includes(q) ||
+            acc.notes.toLowerCase().includes(q)
+          );
+        });
+      }
+
+      function renderAccountItem(acc, p30, p60) {
+        const pr = acc.period === 60 ? p60 : p30;
+        const code = state.codes[acc.id] || (acc.digits === 8 ? '--------' : '------');
+        const masked = acc.digits === 8 ? '•••• ••••' : '••• •••';
+        const showPlain = !state.privacyBlur;
+        const copied = state.copiedId === acc.id;
+        const colorCls = copied ? 'copied' : pr.remainingInt <= 5 ? 'danger' : pr.remainingInt <= 10 ? 'warn' : '';
+        const initials = acc.issuer.split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() || '2F';
+
+        if (state.layout === 'list') {
+          return `
+            <div class="acc-row" data-acc-card="${escapeHtml(acc.id)}">
+              <div class="acc-identity">
+                <div class="monogram" style="background:${escapeHtml(acc.accentColor)}22;color:${escapeHtml(acc.accentColor)}">${escapeHtml(initials)}</div>
+                <div style="min-width:0">
+                  <div class="acc-issuer">${escapeHtml(acc.issuer)} ${acc.pinned ? `<span style="color:var(--cyan)" title="Pinned">${ICONS.pin}</span>` : ''}</div>
+                  <div class="acc-name">${escapeHtml(acc.accountName)} · ${escapeHtml(acc.category)}</div>
+                </div>
+              </div>
+              <div style="display:flex;align-items:center;gap:14px">
+                <button type="button" class="code-btn" data-action="copy" data-id="${escapeHtml(acc.id)}" title="Click to copy code">
+                  <span class="code-value ${colorCls}" data-code-id="${escapeHtml(acc.id)}" data-period="${acc.period}" data-masked="${showPlain ? '0' : '1'}">${escapeHtml(showPlain ? formatTotpCode(code) : masked)}</span>
+                </button>
+                <div data-ring-id="${escapeHtml(acc.id)}" data-period="${acc.period}" data-layout="list">${ringHtml(pr.remainingInt, pr.fraction, 36, 3)}</div>
+              </div>
+              <div class="acc-actions">
+                <button type="button" class="icon-btn" data-action="copy" data-id="${escapeHtml(acc.id)}" title="Copy">${copied ? ICONS.check : ICONS.copy}</button>
+                <button type="button" class="icon-btn ${acc.pinned ? 'active' : ''}" data-action="pin" data-id="${escapeHtml(acc.id)}" title="${acc.pinned ? 'Unpin' : 'Pin'}">${ICONS.pin}</button>
+                <button type="button" class="icon-btn" data-action="qr" data-id="${escapeHtml(acc.id)}" title="QR & Secret">${ICONS.qr}</button>
+                <button type="button" class="icon-btn" data-action="edit" data-id="${escapeHtml(acc.id)}" title="Edit">${ICONS.edit}</button>
+                <button type="button" class="icon-btn danger" data-action="delete" data-id="${escapeHtml(acc.id)}" title="Delete">${ICONS.trash}</button>
+              </div>
+            </div>
+          `;
+        }
+
+        return `
+          <article class="acc-card" data-acc-card="${escapeHtml(acc.id)}">
+            <div class="acc-head">
+              <div class="acc-identity">
+                <div class="monogram" style="background:${escapeHtml(acc.accentColor)}22;color:${escapeHtml(acc.accentColor)}">${escapeHtml(initials)}</div>
+                <div style="min-width:0">
+                  <h3 class="acc-issuer">${escapeHtml(acc.issuer)}</h3>
+                  <p class="acc-name">${escapeHtml(acc.accountName)}</p>
+                </div>
+              </div>
+              <button type="button" class="icon-btn ${acc.pinned ? 'active' : ''}" data-action="pin" data-id="${escapeHtml(acc.id)}" title="${acc.pinned ? 'Unpin' : 'Pin to top'}">${ICONS.pin}</button>
+            </div>
+
+            <div class="acc-mid">
+              <button type="button" class="code-btn" data-action="copy" data-id="${escapeHtml(acc.id)}" title="Click to copy code">
+                <div class="code-value ${colorCls}" data-code-id="${escapeHtml(acc.id)}" data-period="${acc.period}" data-masked="${showPlain ? '0' : '1'}">${escapeHtml(showPlain ? formatTotpCode(code) : masked)}</div>
+                <div class="code-meta">${copied ? 'Copied to clipboard' : !showPlain ? 'Hover to reveal' : `${escapeHtml(acc.category)} · ${escapeHtml(acc.algorithm)} · ${acc.period}s`}</div>
+              </button>
+              <div data-ring-id="${escapeHtml(acc.id)}" data-period="${acc.period}" data-layout="grid">${ringHtml(pr.remainingInt, pr.fraction, 44, 3.5)}</div>
+            </div>
+
+            <div class="acc-foot">
+              <button type="button" class="copy-pill ${copied ? 'copied' : ''}" data-action="copy" data-id="${escapeHtml(acc.id)}">
+                ${copied ? ICONS.check : ICONS.copy}
+                <span>${copied ? 'Copied' : 'Copy Code'}</span>
+              </button>
+              <div class="acc-actions">
+                <button type="button" class="icon-btn" data-action="qr" data-id="${escapeHtml(acc.id)}" title="Show QR & secret">${ICONS.qr}</button>
+                <button type="button" class="icon-btn" data-action="edit" data-id="${escapeHtml(acc.id)}" title="Edit account">${ICONS.edit}</button>
+                <button type="button" class="icon-btn danger" data-action="delete" data-id="${escapeHtml(acc.id)}" title="Delete account">${ICONS.trash}</button>
+              </div>
+            </div>
+          </article>
+        `;
+      }
+
+      function renderWorkspace() {
+        const now = Date.now();
+        const p30 = getProgress(30, now);
+        const p60 = getProgress(60, now);
+        const counts = {
+          all: state.accounts.length,
+          pinned: state.accounts.filter((a) => a.pinned).length,
+        };
+        CATEGORIES.forEach((c) => { counts[c] = state.accounts.filter((a) => a.category === c).length; });
+        const list = filteredAccounts();
+        const viewTitle = state.filter === 'all' ? 'All Accounts' : state.filter === 'pinned' ? 'Pinned Accounts' : state.filter;
+        const avatarInitial = (state.user.displayName || state.user.email || 'U').slice(0, 1).toUpperCase();
+
+        appEl.innerHTML = `
+          <div class="workspace">
+            ${state.drawerOpen ? '<div class="drawer-backdrop" id="drawer-backdrop"></div>' : ''}
+            <aside class="sidebar ${state.drawerOpen ? 'open' : ''}">
+              <div class="sidebar-top">
+                <div style="display:flex;align-items:center;justify-content:space-between">
+                  <div class="brand">
+                    <div class="brand-icon">${brandImgHtml()}</div>
+                    <span class="brand-wordmark"><span class="sec">sec</span><span class="factor">factor</span></span>
+                  </div>
+                  <button class="icon-btn menu-toggle" id="btn-close-drawer" aria-label="Close menu">${ICONS.x}</button>
+                </div>
+
+                <button class="btn btn-primary" id="btn-sidebar-add" style="width:100%">
+                  ${ICONS.plus}<span>Add Account</span>
+                </button>
+
+                <nav class="nav-group" aria-label="Vault filters">
+                  <div class="nav-label">Vault</div>
+                  <button class="nav-item ${state.filter === 'all' ? 'active' : ''}" data-filter="all">
+                    <span class="nav-item-left"><span style="color:var(--cyan)">${ICONS.shield}</span> All Accounts</span>
+                    <span class="nav-count">${counts.all}</span>
+                  </button>
+                  <button class="nav-item ${state.filter === 'pinned' ? 'active' : ''}" data-filter="pinned">
+                    <span class="nav-item-left"><span style="color:var(--sky)">${ICONS.pin}</span> Pinned</span>
+                    <span class="nav-count">${counts.pinned}</span>
+                  </button>
+                  <div class="nav-label" style="padding-top:16px">Categories</div>
+                  ${CATEGORIES.map((cat) => `
+                    <button class="nav-item ${state.filter === cat ? 'active' : ''}" data-filter="${escapeHtml(cat)}">
+                      <span class="nav-item-left">${ICONS.folder} ${escapeHtml(cat)}</span>
+                      <span class="nav-count">${counts[cat]}</span>
+                    </button>
+                  `).join('')}
+                </nav>
+
+                <div class="nav-group sidebar-tools">
+                  <div class="nav-label">Tools</div>
+                  <button class="nav-item" id="btn-tool-qr">
+                    <span class="nav-item-left">${ICONS.qr} Scan QR Code</span>
+                  </button>
+                  <button class="nav-item" id="btn-tool-backup">
+                    <span class="nav-item-left">${ICONS.archive} Backup & Restore</span>
+                  </button>
+                  <button class="nav-item ${state.privacyBlur ? 'privacy-on' : ''}" id="btn-tool-privacy">
+                    <span class="nav-item-left">${state.privacyBlur ? ICONS.eyeOff : ICONS.eye} ${state.privacyBlur ? 'Codes Hidden' : 'Hide Codes'}</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="profile-box">
+                <div class="profile-row">
+                  ${state.user.photoURL
+                    ? `<img class="avatar" src="${escapeHtml(state.user.photoURL)}" alt="Avatar" referrerpolicy="no-referrer" id="user-avatar-img" />`
+                    : `<div class="avatar-fallback">${escapeHtml(avatarInitial)}</div>`}
+                  <div class="profile-meta">
+                    <div class="profile-name">${escapeHtml(state.user.displayName || 'Google Account')}</div>
+                    <div class="profile-email">${escapeHtml(state.user.email || '')}</div>
+                  </div>
+                </div>
+                <button class="btn btn-secondary" id="btn-signout" style="width:100%;font-size:12px;padding:8px 12px">
+                  ${ICONS.logout}<span>Sign out</span>
+                </button>
+              </div>
+            </aside>
+
+            <div class="main-col">
+              <header class="topbar">
+                <div class="topbar-inner">
+                  <div class="topbar-left">
+                    <button class="icon-btn menu-toggle" id="btn-open-drawer" aria-label="Open menu">${ICONS.menu}</button>
+                    <div style="min-width:0">
+                      <h1 class="page-title">${escapeHtml(viewTitle)}</h1>
+                      <p class="page-sub">${state.accounts.length} account${state.accounts.length === 1 ? '' : 's'} synced · 30s cycle <span class="font-mono" id="global-sec">${p30.remainingInt}s</span></p>
+                    </div>
+                  </div>
+
+                  <div class="topbar-actions">
+                    <div class="search-wrap desktop">
+                      ${ICONS.search}
+                      <input class="search-input" id="search-desktop" type="search" value="${escapeHtml(state.search)}" placeholder="Search vault… (/)" />
+                    </div>
+                    <div class="layout-switch">
+                      <button class="layout-btn ${state.layout === 'grid' ? 'active' : ''}" id="btn-layout-grid" title="Grid view">${ICONS.grid}</button>
+                      <button class="layout-btn ${state.layout === 'list' ? 'active' : ''}" id="btn-layout-list" title="List view">${ICONS.list}</button>
+                    </div>
+                    <button class="btn btn-primary" id="btn-top-add">${ICONS.plus}<span>Add</span></button>
+                  </div>
+                </div>
+                <div class="cycle-track">
+                  <div class="cycle-fill" id="cycle-fill" style="transform:scaleX(${p30.fraction})"></div>
+                </div>
+              </header>
+
+              <div class="mobile-search">
+                <div class="search-wrap" style="width:100%">
+                  ${ICONS.search}
+                  <input class="search-input" id="search-mobile" type="search" value="${escapeHtml(state.search)}" placeholder="Search issuer or account…" />
+                </div>
+              </div>
+
+              <main class="vault-main">
+                ${state.loadingAccounts
+                  ? `<div style="color:var(--text-muted);font-size:14px;padding:24px 0">Loading your synced vault…</div>`
+                  : state.accounts.length === 0
+                    ? `
+                      <div class="empty-card">
+                        <div style="display:flex;justify-content:center"><div class="brand-icon xl">${brandImgHtml()}</div></div>
+                        <h2>Your secfactor vault is empty</h2>
+                        <p>Add your first two-factor authentication account to generate live TOTP codes synced with your Google account.</p>
+                        <div class="empty-actions">
+                          <button class="btn btn-primary" id="empty-add-manual">${ICONS.plus}<span>Add Manually</span></button>
+                          <button class="btn btn-secondary" id="empty-add-qr">${ICONS.qr}<span>Scan QR Code</span></button>
+                          <button class="btn btn-secondary" id="empty-import">${ICONS.archive}<span>Import Backup</span></button>
+                        </div>
+                      </div>
+                    `
+                    : list.length === 0
+                      ? `
+                        <div class="empty-card" style="max-width:420px">
+                          <h2>No matching accounts</h2>
+                          <p>Try clearing your search or switching back to All Accounts.</p>
+                          <button class="btn btn-secondary" id="btn-reset-filters">Reset filters</button>
+                        </div>
+                      `
+                      : `
+                        <div class="${state.layout === 'grid' ? 'accounts-grid' : 'accounts-list'}">
+                          ${list.map((acc) => renderAccountItem(acc, p30, p60)).join('')}
+                        </div>
+                      `}
+              </main>
+            </div>
+          </div>
+          ${renderModalHtml()}
+        `;
+
+        attachIconFallbacks(appEl);
+        const avatarImg = document.getElementById('user-avatar-img');
+        avatarImg?.addEventListener('error', () => {
+          const fallback = document.createElement('div');
+          fallback.className = 'avatar-fallback';
+          fallback.textContent = avatarInitial;
+          avatarImg.replaceWith(fallback);
+        });
+
+        // Sidebar / Header events
+        document.getElementById('btn-open-drawer')?.addEventListener('click', () => { state.drawerOpen = true; render(); });
+        document.getElementById('btn-close-drawer')?.addEventListener('click', () => { state.drawerOpen = false; render(); });
+        document.getElementById('drawer-backdrop')?.addEventListener('click', () => { state.drawerOpen = false; render(); });
+
+        const openAdd = (tab = 'manual') => {
+          state.drawerOpen = false;
+          state.modal = {
+            type: 'account',
+            tab,
+            editingId: null,
+            showSecret: false,
+            error: null,
+            status: null,
+            saving: false,
+            uriInput: '',
+            cameraActive: false,
+            form: {
+              issuer: '',
+              accountName: '',
+              secret: '',
+              algorithm: 'SHA-1',
+              digits: 6,
+              period: 30,
+              category: 'General',
+              notes: '',
+              accentColor: ACCENT_COLORS[0],
+              pinned: false,
+            },
+          };
+          render();
+        };
+
+        document.getElementById('btn-sidebar-add')?.addEventListener('click', () => openAdd('manual'));
+        document.getElementById('btn-top-add')?.addEventListener('click', () => openAdd('manual'));
+        document.getElementById('btn-tool-qr')?.addEventListener('click', () => openAdd('qr'));
+        document.getElementById('empty-add-manual')?.addEventListener('click', () => openAdd('manual'));
+        document.getElementById('empty-add-qr')?.addEventListener('click', () => openAdd('qr'));
+        document.getElementById('btn-tool-backup')?.addEventListener('click', () => {
+          state.drawerOpen = false;
+          state.modal = { type: 'backup', tab: 'export', error: null, success: null, busy: false, fileName: '', fileText: '', needsPassphrase: false, pending: null };
+          render();
+        });
+        document.getElementById('empty-import')?.addEventListener('click', () => {
+          state.modal = { type: 'backup', tab: 'import', error: null, success: null, busy: false, fileName: '', fileText: '', needsPassphrase: false, pending: null };
+          render();
+        });
+        document.getElementById('btn-tool-privacy')?.addEventListener('click', () => {
+          state.privacyBlur = !state.privacyBlur;
+          render();
+        });
+        document.getElementById('btn-signout')?.addEventListener('click', () => void handleSignOut());
+        document.getElementById('btn-layout-grid')?.addEventListener('click', () => { state.layout = 'grid'; render(); });
+        document.getElementById('btn-layout-list')?.addEventListener('click', () => { state.layout = 'list'; render(); });
+        document.getElementById('btn-reset-filters')?.addEventListener('click', () => {
+          state.search = '';
+          state.filter = 'all';
+          render();
+        });
+
+        appEl.querySelectorAll('[data-filter]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            state.filter = btn.dataset.filter;
+            state.drawerOpen = false;
+            render();
+          });
+        });
+
+        ['search-desktop', 'search-mobile'].forEach((id) => {
+          const inp = document.getElementById(id);
+          inp?.addEventListener('input', (e) => {
+            state.search = e.target.value;
+            const pos = e.target.selectionStart;
+            render();
+            const restored = document.getElementById(id);
+            if (restored) {
+              restored.focus();
+              try { restored.setSelectionRange(pos, pos); } catch { /* ignore */ }
+            }
+          });
+        });
+
+        // Privacy blur hover reveal on cards
+        if (state.privacyBlur) {
+          appEl.querySelectorAll('[data-acc-card]').forEach((card) => {
+            const id = card.dataset.accCard;
+            const codeEl = card.querySelector(`[data-code-id="${id}"]`);
+            const acc = state.accounts.find((a) => a.id === id);
+            if (!codeEl || !acc) return;
+            card.addEventListener('mouseenter', () => {
+              codeEl.dataset.masked = '0';
+              codeEl.textContent = formatTotpCode(state.codes[id] || '------');
+            });
+            card.addEventListener('mouseleave', () => {
+              codeEl.dataset.masked = '1';
+              codeEl.textContent = acc.digits === 8 ? '•••• ••••' : '••• •••';
+            });
+          });
+        }
+
+        // Card actions
+        appEl.querySelectorAll('[data-action]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const acc = state.accounts.find((a) => a.id === btn.dataset.id);
+            if (!acc) return;
+            const action = btn.dataset.action;
+            if (action === 'copy') void handleCopyCode(acc);
+            else if (action === 'pin') void handleTogglePin(acc);
+            else if (action === 'qr') {
+              state.modal = { type: 'qr', account: acc, showSecret: false, dataUrl: '' };
+              render();
+              void generateQrDataUrl(acc);
+            } else if (action === 'edit') {
+              state.modal = {
+                type: 'account',
+                tab: 'manual',
+                editingId: acc.id,
+                showSecret: false,
+                error: null,
+                status: null,
+                saving: false,
+                uriInput: '',
+                cameraActive: false,
+                form: {
+                  issuer: acc.issuer,
+                  accountName: acc.accountName,
+                  secret: acc.secret,
+                  algorithm: acc.algorithm,
+                  digits: acc.digits,
+                  period: acc.period,
+                  category: acc.category,
+                  notes: acc.notes,
+                  accentColor: acc.accentColor,
+                  pinned: acc.pinned,
+                },
+              };
+              render();
+            } else if (action === 'delete') {
+              state.modal = { type: 'delete', account: acc, deleting: false };
+              render();
+            }
+          });
+        });
+
+        bindModalEvents();
+      }
+
+      function renderModalHtml() {
+        const m = state.modal;
+        if (!m) return '';
+
+        if (m.type === 'account') {
+          const f = m.form;
+          const isEdit = Boolean(m.editingId);
+          return `
+            <div class="modal-backdrop" id="modal-backdrop">
+              <div class="modal-panel" role="dialog" aria-modal="true">
+                <div class="modal-head">
+                  <div>
+                    <h2>${isEdit ? 'Edit 2FA Account' : 'Add 2FA Account'}</h2>
+                    <p>${isEdit ? 'Update account details or rotation parameters.' : 'Scan a QR code, paste an otpauth URI, or enter your key.'}</p>
+                  </div>
+                  <button class="icon-btn" id="modal-close" aria-label="Close">${ICONS.x}</button>
+                </div>
+                <div class="modal-body">
+                  ${!isEdit ? `
+                    <div class="segmented cols-3">
+                      <button type="button" class="seg-btn ${m.tab === 'manual' ? 'active' : ''}" data-mtab="manual">Manual Key</button>
+                      <button type="button" class="seg-btn ${m.tab === 'qr' ? 'active' : ''}" data-mtab="qr">${ICONS.qr} Scan QR</button>
+                      <button type="button" class="seg-btn ${m.tab === 'uri' ? 'active' : ''}" data-mtab="uri">Paste URI</button>
+                    </div>
+                  ` : ''}
+
+                  ${m.error ? `<div class="alert error" role="alert">${escapeHtml(m.error)}</div>` : ''}
+
+                  ${m.tab === 'qr' ? `
+                    <div class="qr-box">
+                      ${m.cameraActive
+                        ? '<video id="qr-video" playsinline muted></video><div class="qr-reticle"></div>'
+                        : `<div style="display:flex;flex-direction:column;align-items:center;gap:10px">
+                            <span style="color:var(--cyan)">${ICONS.qr}</span>
+                            <div style="font-size:14px;font-weight:600;color:#fff">Scan a 2FA setup QR code</div>
+                            <div style="font-size:12px;color:var(--text-muted)">Use your camera or upload a QR screenshot image.</div>
+                          </div>`}
+                      <canvas id="qr-canvas" class="hidden"></canvas>
+                    </div>
+                    ${m.status ? `<div style="text-align:center;font-size:12px;color:#7dd3fc">${escapeHtml(m.status)}</div>` : ''}
+                    <div class="field-grid-2">
+                      ${!m.cameraActive
+                        ? `<button type="button" class="btn btn-primary" id="btn-start-cam">${ICONS.camera}<span>Open Camera</span></button>`
+                        : `<button type="button" class="btn btn-secondary" id="btn-stop-cam">Stop Camera</button>`}
+                      <button type="button" class="btn btn-secondary" id="btn-upload-qr">${ICONS.upload}<span>Upload Image</span></button>
+                      <input type="file" id="qr-file-input" accept="image/*" class="hidden" />
+                    </div>
+                  ` : m.tab === 'uri' ? `
+                    <div>
+                      <label class="field-label" for="uri-field">otpauth:// URI</label>
+                      <textarea class="textarea" id="uri-field" rows="4" placeholder="otpauth://totp/GitHub:user@example.com?secret=JBSWY3DPEHPK3PXP&issuer=GitHub">${escapeHtml(m.uriInput)}</textarea>
+                    </div>
+                    <div class="modal-foot">
+                      <button type="button" class="btn btn-ghost" data-mtab="manual">Cancel</button>
+                      <button type="button" class="btn btn-primary" id="btn-parse-uri">Parse URI</button>
+                    </div>
+                  ` : `
+                    <form id="account-form" style="display:flex;flex-direction:column;gap:14px">
+                      ${!isEdit ? `
+                        <div>
+                          <div class="field-label" style="margin-bottom:6px"><span>Quick fill</span></div>
+                          <div class="presets">
+                            ${ISSUER_PRESETS.map((p) => `<button type="button" class="preset-btn" data-preset="${escapeHtml(p.issuer)}">${escapeHtml(p.issuer)}</button>`).join('')}
+                          </div>
+                        </div>
+                      ` : ''}
+                      <div class="field-grid-2">
+                        <div>
+                          <label class="field-label" for="f-issuer">Service / Issuer</label>
+                          <input class="input" id="f-issuer" required maxlength="${LIMITS.ISSUER_MAX}" value="${escapeHtml(f.issuer)}" placeholder="e.g. GitHub" />
+                        </div>
+                        <div>
+                          <label class="field-label" for="f-account">Account / Email</label>
+                          <input class="input" id="f-account" required maxlength="${LIMITS.ACCOUNT_NAME_MAX}" value="${escapeHtml(f.accountName)}" placeholder="e.g. alex@example.com" />
+                        </div>
+                      </div>
+                      <div>
+                        <div class="field-label">
+                          <label for="f-secret">Setup Key (Base32)</label>
+                          <button type="button" id="btn-gen-secret" style="color:var(--sky);font-size:12px">Generate test key</button>
+                        </div>
+                        <div class="secret-wrap">
+                          <input class="input" id="f-secret" type="${m.showSecret ? 'text' : 'password'}" required maxlength="${LIMITS.SECRET_MAX}" value="${escapeHtml(f.secret)}" placeholder="JBSWY3DPEHPK3PXP" autocomplete="off" spellcheck="false" />
+                          <button type="button" class="icon-btn secret-eye" id="btn-toggle-secret" aria-label="Toggle secret">${m.showSecret ? ICONS.eyeOff : ICONS.eye}</button>
+                        </div>
+                        <div id="modal-live-row" class="${isValidBase32(f.secret) ? '' : 'hidden'}" style="margin-top:6px;display:flex;justify-content:space-between;font-size:12px;color:var(--text-muted)">
+                          <span>Live verification code</span>
+                          <span id="modal-live-code" class="font-mono" style="color:#34d399;font-weight:600;letter-spacing:0.08em">------</span>
+                        </div>
+                      </div>
+                      <div class="field-grid-3">
+                        <div>
+                          <label class="field-label" for="f-algo">Algorithm</label>
+                          <select class="select" id="f-algo">
+                            ${VALID_ALGORITHMS.map((a) => `<option value="${a}" ${f.algorithm === a ? 'selected' : ''}>${a}</option>`).join('')}
+                          </select>
+                        </div>
+                        <div>
+                          <label class="field-label" for="f-digits">Digits</label>
+                          <select class="select" id="f-digits">
+                            ${VALID_DIGITS.map((d) => `<option value="${d}" ${f.digits === d ? 'selected' : ''}>${d} digits</option>`).join('')}
+                          </select>
+                        </div>
+                        <div>
+                          <label class="field-label" for="f-period">Interval</label>
+                          <select class="select" id="f-period">
+                            ${VALID_PERIODS.map((p) => `<option value="${p}" ${f.period === p ? 'selected' : ''}>${p}s</option>`).join('')}
+                          </select>
+                        </div>
+                      </div>
+                      <div class="field-grid-2" style="align-items:center">
+                        <div>
+                          <label class="field-label" for="f-category">Category</label>
+                          <select class="select" id="f-category">
+                            ${CATEGORIES.map((c) => `<option value="${escapeHtml(c)}" ${f.category === c ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}
+                          </select>
+                        </div>
+                        <div>
+                          <div class="field-label"><span>Accent Color</span></div>
+                          <div class="swatches">
+                            ${ACCENT_COLORS.map((col) => `<button type="button" class="swatch ${f.accentColor === col ? 'active' : ''}" data-swatch="${col}" style="background:${col}" aria-label="Color ${col}"></button>`).join('')}
+                          </div>
+                        </div>
+                      </div>
+                      <div>
+                        <label class="field-label" for="f-notes">Notes (optional)</label>
+                        <input class="input" id="f-notes" maxlength="${LIMITS.NOTES_MAX}" value="${escapeHtml(f.notes)}" placeholder="Optional hint or backup location" />
+                      </div>
+                      <label style="display:inline-flex;align-items:center;gap:8px;font-size:12px;color:#cbd5e1;cursor:pointer">
+                        <input type="checkbox" id="f-pinned" ${f.pinned ? 'checked' : ''} />
+                        Pin this account to the top of the vault
+                      </label>
+                      <div class="modal-foot">
+                        <button type="button" class="btn btn-ghost" id="btn-cancel-account">Cancel</button>
+                        <button type="submit" class="btn btn-primary" ${m.saving ? 'disabled' : ''}>${m.saving ? 'Saving…' : isEdit ? 'Save Changes' : 'Add Account'}</button>
+                      </div>
+                    </form>
+                  `}
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        if (m.type === 'qr') {
+          const acc = m.account;
+          return `
+            <div class="modal-backdrop" id="modal-backdrop">
+              <div class="modal-panel sm" role="dialog" aria-modal="true">
+                <div class="modal-head">
+                  <div style="min-width:0">
+                    <h2 style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(acc.issuer)}</h2>
+                    <p>${escapeHtml(acc.accountName)} · ${escapeHtml(acc.algorithm)} · ${acc.digits}d · ${acc.period}s</p>
+                  </div>
+                  <button class="icon-btn" id="modal-close" aria-label="Close">${ICONS.x}</button>
+                </div>
+                <div class="modal-body" style="align-items:center">
+                  <div class="qr-export-img">
+                    ${m.dataUrl ? `<img src="${m.dataUrl}" alt="QR code" />` : `<div style="width:210px;height:210px;display:flex;align-items:center;justify-content:center;font-size:12px;color:#475569">Generating QR…</div>`}
+                  </div>
+                  <p style="margin:0;font-size:12px;color:var(--text-muted);text-align:center">Scan with any authenticator app to transfer this account.</p>
+                  <div style="width:100%">
+                    <div class="field-label">
+                      <span>Secret Key</span>
+                      <span style="display:inline-flex;gap:12px">
+                        <button type="button" id="btn-qr-reveal" style="color:var(--text-muted);font-size:12px">${m.showSecret ? 'Hide' : 'Reveal'}</button>
+                        <button type="button" id="btn-qr-copy-secret" style="color:var(--sky);font-size:12px">Copy</button>
+                      </span>
+                    </div>
+                    <div class="secret-box">${escapeHtml(m.showSecret ? formatSecretGrouped(acc.secret) : '•••• •••• •••• ••••')}</div>
+                  </div>
+                  ${acc.notes ? `<div style="width:100%"><div class="field-label"><span>Notes</span></div><div class="secret-box" style="font-family:var(--font-sans)">${escapeHtml(acc.notes)}</div></div>` : ''}
+                  <button type="button" class="btn btn-secondary" id="btn-qr-copy-uri" style="width:100%">${ICONS.copy}<span>Copy otpauth:// URI</span></button>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        if (m.type === 'backup') {
+          return `
+            <div class="modal-backdrop" id="modal-backdrop">
+              <div class="modal-panel" role="dialog" aria-modal="true">
+                <div class="modal-head">
+                  <div>
+                    <h2>Backup & Restore</h2>
+                    <p>AES-256-GCM encrypted vault exports performed in your browser.</p>
+                  </div>
+                  <button class="icon-btn" id="modal-close" aria-label="Close">${ICONS.x}</button>
+                </div>
+                <div class="modal-body">
+                  <div class="segmented cols-2">
+                    <button type="button" class="seg-btn ${m.tab === 'export' ? 'active' : ''}" data-btab="export">Export Vault (${state.accounts.length})</button>
+                    <button type="button" class="seg-btn ${m.tab === 'import' ? 'active' : ''}" data-btab="import">Import Backup</button>
+                  </div>
+                  ${m.error ? `<div class="alert error">${escapeHtml(m.error)}</div>` : ''}
+                  ${m.success ? `<div class="alert success">${escapeHtml(m.success)}</div>` : ''}
+                  ${m.tab === 'export' ? `
+                    <div style="display:flex;flex-direction:column;gap:10px">
+                      <div style="display:flex;align-items:center;gap:8px;font-size:14px;font-weight:600;color:#fff"><span style="color:var(--cyan)">${ICONS.lock}</span> Encrypted Export (Recommended)</div>
+                      <input class="input" id="b-pass" type="password" placeholder="Choose passphrase (min 8 chars)" />
+                      <input class="input" id="b-pass-confirm" type="password" placeholder="Confirm passphrase" />
+                      <button type="button" class="btn btn-primary" id="btn-export-enc" ${m.busy || state.accounts.length === 0 ? 'disabled' : ''}>${ICONS.download}<span>${m.busy ? 'Encrypting…' : 'Download Encrypted Backup'}</span></button>
+                    </div>
+                    <div style="padding-top:14px;border-top:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px">
+                      <span style="font-size:12px;color:var(--text-muted)">Plain JSON exposes raw secret keys.</span>
+                      <button type="button" class="btn btn-secondary" id="btn-export-plain" style="font-size:12px;padding:7px 12px" ${state.accounts.length === 0 ? 'disabled' : ''}>Plain JSON</button>
+                    </div>
+                  ` : `
+                    <button type="button" class="drop-btn" id="btn-pick-backup">
+                      <div style="color:var(--sky);margin-bottom:6px">${ICONS.upload}</div>
+                      <div style="font-size:14px;font-weight:600;color:#fff">${escapeHtml(m.fileName || 'Choose backup JSON file')}</div>
+                      <div style="font-size:12px;color:var(--text-muted);margin-top:4px">Supports encrypted and plain secfactor backups</div>
+                    </button>
+                    <input type="file" id="backup-file-input" accept=".json,application/json" class="hidden" />
+                    ${m.needsPassphrase ? `
+                      <input class="input" id="b-import-pass" type="password" placeholder="Enter backup passphrase" />
+                      <button type="button" class="btn btn-primary" id="btn-decrypt-backup" ${m.busy ? 'disabled' : ''}>${m.busy ? 'Decrypting…' : 'Decrypt & Preview'}</button>
+                    ` : ''}
+                    ${m.pending ? `
+                      <div style="font-size:12px;color:#cbd5e1">Ready to import ${m.pending.length} account${m.pending.length === 1 ? '' : 's'}:</div>
+                      <div class="import-list">
+                        ${m.pending.map((a) => `<div class="import-row"><strong style="color:#fff">${escapeHtml(a.issuer)}</strong><span style="color:var(--text-muted)">${escapeHtml(a.accountName)}</span></div>`).join('')}
+                      </div>
+                      <button type="button" class="btn btn-emerald" id="btn-confirm-import" ${m.busy ? 'disabled' : ''}>${m.busy ? 'Importing…' : `Import ${m.pending.length} Account${m.pending.length === 1 ? '' : 's'}`}</button>
+                    ` : ''}
+                  `}
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        if (m.type === 'delete') {
+          return `
+            <div class="modal-backdrop" id="modal-backdrop">
+              <div class="modal-panel sm" role="dialog" aria-modal="true">
+                <div class="modal-body" style="padding:24px">
+                  <div style="display:flex;justify-content:space-between;align-items:flex-start">
+                    <div class="monogram" style="background:rgba(239,68,68,0.12);color:#f87171">${ICONS.trash}</div>
+                    <button class="icon-btn" id="modal-close" aria-label="Close">${ICONS.x}</button>
+                  </div>
+                  <h2 style="margin:6px 0 0;font-size:18px;color:#fff">Remove ${escapeHtml(m.account.issuer)}?</h2>
+                  <p style="margin:0;font-size:14px;line-height:1.55;color:var(--text-muted)">
+                    This removes <span style="color:#e2e8f0">${escapeHtml(m.account.accountName)}</span> from your secfactor vault.
+                  </p>
+                  <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:8px">
+                    <button class="btn btn-ghost" id="btn-cancel-del">Cancel</button>
+                    <button class="btn btn-danger" id="btn-confirm-del" ${m.deleting ? 'disabled' : ''}>${m.deleting ? 'Removing…' : 'Remove Account'}</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+        return '';
+      }
+
+      async function generateQrDataUrl(acc) {
+        try {
+          const QRCode = (await import('https://esm.sh/qrcode@1.5.4')).default;
+          const url = await QRCode.toDataURL(buildOtpAuthUri(acc), {
+            width: 240,
+            margin: 2,
+            color: { dark: '#08101e', light: '#f8fafc' },
+          });
+          if (state.modal?.type === 'qr' && state.modal.account.id === acc.id) {
+            state.modal.dataUrl = url;
+            render();
+          }
+        } catch {
+          showToast('Unable to load QR generator', 'error');
+        }
+      }
+
+      function applyParsedUriToModal(uri) {
+        const parsed = parseOtpAuthUri(uri);
+        const preset = ISSUER_PRESETS.find((p) => p.issuer.toLowerCase() === parsed.issuer.toLowerCase());
+        stopCamera();
+        state.modal.cameraActive = false;
+        state.modal.error = null;
+        state.modal.status = null;
+        state.modal.tab = 'manual';
+        state.modal.form = {
+          ...state.modal.form,
+          issuer: parsed.issuer,
+          accountName: parsed.accountName,
+          secret: parsed.secret,
+          algorithm: parsed.algorithm,
+          digits: parsed.digits,
+          period: parsed.period,
+          category: preset?.category || state.modal.form.category,
+          accentColor: preset?.accentColor || state.modal.form.accentColor,
+        };
+        render();
+        refreshModalLiveCode();
+      }
+
+      function refreshModalLiveCode() {
+        const m = state.modal;
+        if (!m || m.type !== 'account') return;
+        const row = document.getElementById('modal-live-row');
+        const el = document.getElementById('modal-live-code');
+        if (!row || !el) return;
+        if (!isValidBase32(m.form.secret)) {
+          row.classList.add('hidden');
+          return;
+        }
+        row.classList.remove('hidden');
+        void generateTotpCode(m.form.secret, m.form.algorithm, m.form.digits, m.form.period).then((c) => {
+          const target = document.getElementById('modal-live-code');
+          if (target) target.textContent = formatTotpCode(c);
+        });
+      }
+
+      function bindModalEvents() {
+        const m = state.modal;
+        if (!m) return;
+        document.getElementById('modal-close')?.addEventListener('click', closeModal);
+        document.getElementById('modal-backdrop')?.addEventListener('click', (e) => {
+          if (e.target.id === 'modal-backdrop') closeModal();
+        });
+
+        if (m.type === 'account') {
+          appEl.querySelectorAll('[data-mtab]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              stopCamera();
+              m.cameraActive = false;
+              m.error = null;
+              m.status = null;
+              m.tab = btn.dataset.mtab;
+              render();
+            });
+          });
+
+          if (m.tab === 'manual') {
+            refreshModalLiveCode();
+            const f = m.form;
+            document.getElementById('btn-cancel-account')?.addEventListener('click', closeModal);
+            document.getElementById('f-issuer')?.addEventListener('input', (e) => { f.issuer = e.target.value; });
+            document.getElementById('f-account')?.addEventListener('input', (e) => { f.accountName = e.target.value; });
+            document.getElementById('f-secret')?.addEventListener('input', (e) => { f.secret = e.target.value; refreshModalLiveCode(); });
+            document.getElementById('f-algo')?.addEventListener('change', (e) => { f.algorithm = e.target.value; refreshModalLiveCode(); });
+            document.getElementById('f-digits')?.addEventListener('change', (e) => { f.digits = Number(e.target.value); refreshModalLiveCode(); });
+            document.getElementById('f-period')?.addEventListener('change', (e) => { f.period = Number(e.target.value); refreshModalLiveCode(); });
+            document.getElementById('f-category')?.addEventListener('change', (e) => { f.category = e.target.value; });
+            document.getElementById('f-notes')?.addEventListener('input', (e) => { f.notes = e.target.value; });
+            document.getElementById('f-pinned')?.addEventListener('change', (e) => { f.pinned = e.target.checked; });
+            document.getElementById('btn-gen-secret')?.addEventListener('click', () => {
+              f.secret = generateRandomBase32Secret(32);
+              render();
+            });
+            document.getElementById('btn-toggle-secret')?.addEventListener('click', () => {
+              m.showSecret = !m.showSecret;
+              render();
+            });
+            appEl.querySelectorAll('[data-preset]').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                const p = ISSUER_PRESETS.find((x) => x.issuer === btn.dataset.preset);
+                if (!p) return;
+                f.issuer = p.issuer;
+                f.category = p.category;
+                f.accentColor = p.accentColor;
+                render();
+              });
+            });
+            appEl.querySelectorAll('[data-swatch]').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                f.accentColor = btn.dataset.swatch;
+                render();
+              });
+            });
+            document.getElementById('account-form')?.addEventListener('submit', async (e) => {
+              e.preventDefault();
+              m.error = null;
+              const clean = sanitizeAccountInput(f);
+              const err = validateAccountInput(clean);
+              if (err) { m.error = err; render(); return; }
+              m.saving = true;
+              render();
+              try {
+                await saveAccount(clean, m.editingId);
+                closeModal();
+              } catch (saveErr) {
+                m.saving = false;
+                m.error = saveErr instanceof Error ? saveErr.message : 'Failed to save account.';
+                render();
+              }
+            });
+          } else if (m.tab === 'uri') {
+            document.getElementById('uri-field')?.addEventListener('input', (e) => { m.uriInput = e.target.value; });
+            document.getElementById('btn-parse-uri')?.addEventListener('click', () => {
+              try { applyParsedUriToModal(m.uriInput); }
+              catch (err) { m.error = err.message; render(); }
+            });
+          } else if (m.tab === 'qr') {
+            document.getElementById('btn-stop-cam')?.addEventListener('click', () => {
+              stopCamera();
+              m.cameraActive = false;
+              m.status = null;
+              render();
+            });
+            document.getElementById('btn-start-cam')?.addEventListener('click', async () => {
+              m.error = null;
+              m.status = 'Requesting camera access…';
+              render();
+              try {
+                const jsQR = (await import('https://esm.sh/jsqr@1.4.0')).default;
+                if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera unavailable');
+                cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+                m.cameraActive = true;
+                m.status = 'Point your camera at a 2FA QR code…';
+                render();
+                const video = document.getElementById('qr-video');
+                const canvas = document.getElementById('qr-canvas');
+                video.srcObject = cameraStream;
+                await video.play();
+                const tick = () => {
+                  if (!cameraStream || !state.modal || state.modal.tab !== 'qr') return;
+                  if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                    const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    const res = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+                    if (res?.data) {
+                      try { applyParsedUriToModal(res.data); return; }
+                      catch (e) { m.error = e.message; render(); return; }
+                    }
+                  }
+                  scanRaf = requestAnimationFrame(tick);
+                };
+                scanRaf = requestAnimationFrame(tick);
+              } catch {
+                stopCamera();
+                m.cameraActive = false;
+                m.status = null;
+                m.error = 'Camera access denied or unavailable. Upload a QR screenshot instead.';
+                render();
+              }
+            });
+            document.getElementById('btn-upload-qr')?.addEventListener('click', () => document.getElementById('qr-file-input')?.click());
+            document.getElementById('qr-file-input')?.addEventListener('change', async (e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (!file) return;
+              m.error = null;
+              m.status = 'Scanning image…';
+              render();
+              try {
+                const jsQR = (await import('https://esm.sh/jsqr@1.4.0')).default;
+                const dataUrl = await new Promise((resolve, reject) => {
+                  const r = new FileReader();
+                  r.onload = () => resolve(r.result);
+                  r.onerror = () => reject(new Error('Could not read file'));
+                  r.readAsDataURL(file);
+                });
+                const img = new Image();
+                img.onload = () => {
+                  const c = document.createElement('canvas');
+                  c.width = img.width;
+                  c.height = img.height;
+                  const ctx = c.getContext('2d');
+                  ctx.drawImage(img, 0, 0);
+                  const id = ctx.getImageData(0, 0, c.width, c.height);
+                  const res = jsQR(id.data, id.width, id.height);
+                  if (!res?.data) { m.status = null; m.error = 'No QR code detected in that image.'; render(); return; }
+                  try { applyParsedUriToModal(res.data); }
+                  catch (err) { m.status = null; m.error = err.message; render(); }
+                };
+                img.src = dataUrl;
+              } catch {
+                m.status = null;
+                m.error = 'Unable to decode QR image.';
+                render();
+              }
+            });
+          }
+        }
+
+        if (m.type === 'qr') {
+          document.getElementById('btn-qr-reveal')?.addEventListener('click', () => { m.showSecret = !m.showSecret; render(); });
+          document.getElementById('btn-qr-copy-secret')?.addEventListener('click', async () => {
+            await navigator.clipboard.writeText(m.account.secret);
+            showToast('Secret key copied');
+          });
+          document.getElementById('btn-qr-copy-uri')?.addEventListener('click', async () => {
+            await navigator.clipboard.writeText(buildOtpAuthUri(m.account));
+            showToast('otpauth URI copied');
+          });
+        }
+
+        if (m.type === 'backup') {
+          appEl.querySelectorAll('[data-btab]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              m.tab = btn.dataset.btab;
+              m.error = null;
+              m.success = null;
+              render();
+            });
+          });
+          document.getElementById('btn-export-enc')?.addEventListener('click', async () => {
+            const p1 = document.getElementById('b-pass').value;
+            const p2 = document.getElementById('b-pass-confirm').value;
+            if (p1.length < 8) { m.error = 'Passphrase must be at least 8 characters.'; render(); return; }
+            if (p1 !== p2) { m.error = 'Passphrases do not match.'; render(); return; }
+            m.busy = true; m.error = null; render();
+            try {
+              const payload = await encryptBackup(exportableList(), p1);
+              downloadJson(payload, `secfactor-backup-${new Date().toISOString().slice(0, 10)}.encrypted.json`);
+              m.success = `Exported ${state.accounts.length} encrypted account(s).`;
+            } catch (e) { m.error = e.message; }
+            m.busy = false; render();
+          });
+          document.getElementById('btn-export-plain')?.addEventListener('click', () => {
+            downloadJson({ app: 'secfactor', version: 1, encrypted: false, exportedAt: new Date().toISOString(), accounts: exportableList() }, `secfactor-backup-${new Date().toISOString().slice(0, 10)}.json`);
+            m.success = `Exported ${state.accounts.length} account(s) as JSON.`;
+            render();
+          });
+          document.getElementById('btn-pick-backup')?.addEventListener('click', () => document.getElementById('backup-file-input')?.click());
+          document.getElementById('backup-file-input')?.addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            m.fileName = file.name; m.error = null; m.success = null; m.pending = null;
+            const r = new FileReader();
+            r.onload = () => {
+              m.fileText = String(r.result || '');
+              try {
+                const parsed = JSON.parse(m.fileText);
+                if (parsed?.encrypted === true && parsed.ciphertext && parsed.salt && parsed.iv) {
+                  m.needsPassphrase = true;
+                } else {
+                  const arr = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.accounts) ? parsed.accounts : null;
+                  if (!arr) throw new Error('Unrecognized backup format.');
+                  m.needsPassphrase = false;
+                  m.pending = normalizeImported(arr);
+                  if (!m.pending.length) m.error = 'No valid accounts found.';
+                }
+              } catch (err) { m.error = err.message || 'Invalid JSON file.'; }
+              render();
+            };
+            r.readAsText(file);
+          });
+          document.getElementById('btn-decrypt-backup')?.addEventListener('click', async () => {
+            const pass = document.getElementById('b-import-pass').value;
+            m.busy = true; m.error = null; render();
+            try {
+              const dec = await decryptBackup(JSON.parse(m.fileText), pass);
+              m.pending = normalizeImported(dec);
+              m.needsPassphrase = false;
+              if (!m.pending.length) m.error = 'Backup contained no valid accounts.';
+            } catch (err) { m.error = err.message; }
+            m.busy = false; render();
+          });
+          document.getElementById('btn-confirm-import')?.addEventListener('click', async () => {
+            m.busy = true; m.error = null; render();
+            try {
+              const count = await importAccounts(m.pending || []);
+              m.success = `Imported ${count} account(s) into your vault.`;
+              m.pending = null;
+            } catch (err) { m.error = err.message; }
+            m.busy = false; render();
+          });
+        }
+
+        if (m.type === 'delete') {
+          document.getElementById('btn-cancel-del')?.addEventListener('click', closeModal);
+          document.getElementById('btn-confirm-del')?.addEventListener('click', async () => {
+            m.deleting = true; render();
+            try {
+              await deleteAccount(m.account);
+              closeModal();
+            } catch (err) {
+              showToast(err.message, 'error');
+              closeModal();
+            }
+          });
+        }
+      }
+
+      function exportableList() {
+        return state.accounts.map((a) => ({
+          issuer: a.issuer,
+          accountName: a.accountName,
+          secret: a.secret,
+          algorithm: a.algorithm,
+          digits: a.digits,
+          period: a.period,
+          category: a.category,
+          notes: a.notes,
+          accentColor: a.accentColor,
+          pinned: a.pinned,
+        }));
+      }
+
+      function normalizeImported(arr) {
+        return arr
+          .map((raw, i) =>
+            sanitizeAccountInput({
+              issuer: raw.issuer || 'Imported',
+              accountName: raw.accountName || `account-${i + 1}`,
+              secret: raw.secret || '',
+              algorithm: raw.algorithm || 'SHA-1',
+              digits: raw.digits || 6,
+              period: raw.period || 30,
+              category: raw.category || 'General',
+              notes: raw.notes || '',
+              accentColor: raw.accentColor || ACCENT_COLORS[i % ACCENT_COLORS.length],
+              pinned: Boolean(raw.pinned),
+            })
+          )
+          .filter((item) => !validateAccountInput(item));
+      }
+
+      // --- Firebase Auth & Firestore Actions ---
+      async function handleSignIn() {
+        state.authError = null;
+        state.signingIn = true;
+        render();
+        try {
+          await signInWithPopup(auth, googleProvider);
+        } catch (err) {
+          const msg = err?.message || '';
+          state.authError = msg.includes('popup-closed-by-user')
+            ? 'Sign-in was canceled.'
+            : msg.includes('unauthorized-domain')
+              ? `Add "${window.location.hostname}" to Authorized domains in Firebase Console → Authentication → Settings.`
+              : msg.includes('popup-blocked')
+                ? 'Popup was blocked. Please allow popups and try again.'
+                : 'Unable to sign in with Google right now. Please try again.';
+        } finally {
+          state.signingIn = false;
+          render();
+        }
+      }
+
+      async function handleSignOut() {
+        if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
+        await signOut(auth);
+        state.filter = 'all';
+        state.search = '';
+      }
+
+      async function ensureProfile(user) {
+        const uid = user.uid;
+        const userRef = doc(db, 'users', uid);
+        try {
+          const snap = await getDoc(userRef);
+          const safeEmail = (user.email || '').trim().slice(0, LIMITS.EMAIL_MAX);
+          const safeName = (user.displayName || safeEmail.split('@')[0] || 'User').trim().slice(0, LIMITS.DISPLAY_NAME_MAX);
+          const safePhoto = (user.photoURL || '').trim().slice(0, LIMITS.PHOTO_URL_MAX);
+          if (!snap.exists()) {
+            await setDoc(userRef, {
+              uid,
+              email: safeEmail,
+              displayName: safeName,
+              photoURL: safePhoto,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            const ex = snap.data();
+            if (ex.displayName !== safeName || ex.photoURL !== safePhoto || ex.email !== safeEmail) {
+              await updateDoc(userRef, { email: safeEmail, displayName: safeName, photoURL: safePhoto, updatedAt: serverTimestamp() });
+            }
+          }
+          state.profileReady = true;
+          attachAccountsListener(uid);
+        } catch (err) {
+          const wrapped = handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
+          showToast(wrapped.message, 'error');
+        }
+      }
+
+      function attachAccountsListener(uid) {
+        if (unsubscribeAccounts) unsubscribeAccounts();
+        state.loadingAccounts = true;
+        render();
+        const q = query(collection(db, 'users', uid, 'accounts'), where('userId', '==', uid), limit(100));
+        unsubscribeAccounts = onSnapshot(
+          q,
+          async (snap) => {
+            state.accounts = snap.docs
+              .map((d) => {
+                const data = d.data();
+                return {
+                  id: d.id,
+                  userId: String(data.userId),
+                  issuer: String(data.issuer),
+                  accountName: String(data.accountName),
+                  secret: String(data.secret),
+                  algorithm: data.algorithm,
+                  digits: data.digits,
+                  period: data.period,
+                  category: String(data.category),
+                  notes: String(data.notes || ''),
+                  accentColor: String(data.accentColor),
+                  pinned: Boolean(data.pinned),
+                };
+              })
+              .sort((a, b) => (a.pinned !== b.pinned ? (a.pinned ? -1 : 1) : a.issuer.localeCompare(b.issuer)));
+            state.loadingAccounts = false;
+            await recomputeAccountCodes();
+            render();
+          },
+          (err) => {
+            state.loadingAccounts = false;
+            const wrapped = handleFirestoreError(err, OperationType.LIST, `users/${uid}/accounts`);
+            showToast(wrapped.message, 'error');
+            render();
+          }
+        );
+      }
+
+      async function saveAccount(clean, existingId) {
+        const uid = state.user?.uid;
+        if (!uid) throw new Error('Not signed in');
+        if (existingId) {
+          try {
+            await updateDoc(doc(db, 'users', uid, 'accounts', existingId), {
+              ...clean,
+              updatedAt: serverTimestamp(),
+            });
+            showToast(`Updated ${clean.issuer}`);
+          } catch (err) {
+            throw handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/accounts/${existingId}`);
+          }
+        } else {
+          const newId = generateAccountId();
+          try {
+            await setDoc(doc(db, 'users', uid, 'accounts', newId), {
+              userId: uid,
+              ...clean,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            showToast(`Added ${clean.issuer}`);
+          } catch (err) {
+            throw handleFirestoreError(err, OperationType.CREATE, `users/${uid}/accounts/${newId}`);
+          }
+        }
+      }
+
+      async function importAccounts(list) {
+        const uid = state.user?.uid;
+        if (!uid || !list.length) return 0;
+        let imported = 0;
+        try {
+          for (let i = 0; i < list.length; i += 100) {
+            const batch = writeBatch(db);
+            for (const item of list.slice(i, i + 100)) {
+              const id = generateAccountId();
+              batch.set(doc(db, 'users', uid, 'accounts', id), {
+                userId: uid,
+                ...item,
+                createdAt: serverTimestamp(),
+                updatedAt: serverTimestamp(),
+              });
+              imported++;
+            }
+            await batch.commit();
+          }
+          showToast(`Imported ${imported} account(s)`);
+          return imported;
+        } catch (err) {
+          throw handleFirestoreError(err, OperationType.WRITE, `users/${uid}/accounts`);
+        }
+      }
+
+      async function handleTogglePin(acc) {
+        const uid = state.user?.uid;
+        if (!uid) return;
+        try {
+          await updateDoc(doc(db, 'users', uid, 'accounts', acc.id), {
+            pinned: !acc.pinned,
+            updatedAt: serverTimestamp(),
+          });
+        } catch (err) {
+          showToast(handleFirestoreError(err, OperationType.UPDATE, `users/${uid}/accounts/${acc.id}`).message, 'error');
+        }
+      }
+
+      async function deleteAccount(acc) {
+        const uid = state.user?.uid;
+        if (!uid) return;
+        try {
+          await deleteDoc(doc(db, 'users', uid, 'accounts', acc.id));
+          showToast(`Removed ${acc.issuer}`, 'info');
+        } catch (err) {
+          throw handleFirestoreError(err, OperationType.DELETE, `users/${uid}/accounts/${acc.id}`);
+        }
+      }
+
+      async function handleCopyCode(acc) {
+        const code = state.codes[acc.id];
+        if (!code || code.includes('-')) return;
+        try {
+          await navigator.clipboard.writeText(code);
+          state.copiedId = acc.id;
+          showToast(`Copied ${acc.issuer} code`);
+          render();
+          setTimeout(() => {
+            if (state.copiedId === acc.id) {
+              state.copiedId = null;
+              render();
+            }
+          }, 1800);
+        } catch {
+          showToast('Clipboard copy blocked by browser', 'error');
+        }
+      }
+
+      function render() {
+        if (state.bootError) {
+          appEl.innerHTML = `
+            <div class="boot-screen">
+              <div class="brand-icon lg">${brandImgHtml()}</div>
+              <h1 style="margin:0;font-size:20px;color:#fff">Unable to start secfactor</h1>
+              <p class="boot-text" style="max-width:440px">${escapeHtml(state.bootError)}</p>
+            </div>
+          `;
+          attachIconFallbacks(appEl);
+          return;
+        }
+        if (!state.authReady) {
+          appEl.innerHTML = `
+            <div class="boot-screen">
+              <div class="brand">
+                <div class="brand-icon">${brandImgHtml()}</div>
+                <span class="brand-wordmark"><span class="sec">sec</span><span class="factor">factor</span></span>
+              </div>
+              <div class="boot-text">Initializing secure session…</div>
+            </div>
+          `;
+          attachIconFallbacks(appEl);
+          return;
+        }
+        if (!state.user) renderSignIn();
+        else renderWorkspace();
+      }
+
+      // Keyboard shortcut: '/' focuses search
+      window.addEventListener('keydown', (e) => {
+        if (
+          e.key === '/' &&
+          state.user &&
+          !state.modal &&
+          !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)
+        ) {
+          e.preventDefault();
+          document.getElementById('search-desktop')?.focus();
+        }
+      });
+
+      // --- Boot ---
+      async function boot() {
+        render();
+        await recomputePreviewCodes();
+
+        try {
+          const resp = await fetch('./firebase-applet-config.json');
+          if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+          const cfg = await resp.json();
+
+          const app = initializeApp(cfg);
+          db = getFirestore(app, cfg.firestoreDatabaseId);
+          auth = getAuth(app);
+          googleProvider = new GoogleAuthProvider();
+          googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+          // Startup connectivity check
+          getDocFromServer(doc(db, 'test', 'connection')).catch((err) => {
+            if (err instanceof Error && err.message.includes('the client is offline')) {
+              console.error('Please check your Firebase configuration.');
+            }
+          });
+
+          onAuthStateChanged(auth, (nextUser) => {
+            state.user = nextUser;
+            state.authReady = true;
+            if (!nextUser) {
+              if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
+              state.accounts = [];
+              state.codes = {};
+              state.profileReady = false;
+              state.loadingAccounts = false;
+              render();
+            } else {
+              render();
+              void ensureProfile(nextUser);
+            }
+          });
+
+          setInterval(updateLiveTimersOnly, 250);
+        } catch {
+          state.bootError =
+            window.location.protocol === 'file:'
+              ? 'Open secfactor over HTTP(S) such as GitHub Pages or a local server so firebase-applet-config.json can load.'
+              : 'Could not load ./firebase-applet-config.json. Make sure it is uploaded next to index.html.';
+          render();
+        }
+      }
+
+      void boot();
+    </script>
+  </body>
+</html>
