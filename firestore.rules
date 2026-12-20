@@ -165,6 +165,42 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidUserSession(data, userId, sessionId) {
+      return data.userId is string
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && data.userId.size() >= 1
+        && data.userId.size() <= 128
+        && data.userId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.sessionId is string
+        && data.sessionId == sessionId
+        && data.sessionId.size() == 28
+        && data.sessionId.matches('^ses_[a-f0-9]{24}$')
+        && data.userAgent is string
+        && data.userAgent.size() >= 1
+        && data.userAgent.size() <= 512
+        && data.timezone is string
+        && data.timezone.size() >= 1
+        && data.timezone.size() <= 100
+        && data.language is string
+        && data.language.size() >= 1
+        && data.language.size() <= 64
+        && data.bindingHash is string
+        && data.bindingHash.size() >= 32
+        && data.bindingHash.size() <= 64
+        && data.bindingHash.matches('^[A-Za-z0-9+/=]+$')
+        && data.deviceLabel is string
+        && data.deviceLabel.size() >= 1
+        && data.deviceLabel.size() <= 100
+        && data.status is string
+        && data.status in ['active', 'flagged', 'revoked']
+        && data.flagReason is string
+        && data.flagReason.size() <= 200
+        && data.createdAt is timestamp
+        && data.lastSeenAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- User Profiles (Strict PII Isolation) ---
     match /users/{userId} {
       allow get: if isValidId(userId) && isOwner(userId);
@@ -296,6 +332,78 @@ service cloud.firestore {
         allow delete: if isVerifiedUser()
           && isValidId(userId)
           && isValidId(passwordId)
+          && isOwner(userId);
+      }
+
+      // --- Bound Login Sessions Subcollection ---
+      match /sessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && isOwner(userId);
+        allow list: if isValidId(userId)
+          && isOwner(userId)
+          && existing().userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && incoming().keys().hasAll([
+            'userId', 'sessionId', 'userAgent', 'timezone', 'language',
+            'bindingHash', 'deviceLabel', 'status', 'flagReason',
+            'createdAt', 'lastSeenAt', 'updatedAt'
+          ])
+          && incoming().keys().hasOnly([
+            'userId', 'sessionId', 'userAgent', 'timezone', 'language',
+            'bindingHash', 'deviceLabel', 'status', 'flagReason',
+            'createdAt', 'lastSeenAt', 'updatedAt'
+          ])
+          && isValidUserSession(incoming(), userId, sessionId)
+          && incoming().status == 'active'
+          && incoming().flagReason == ''
+          && incoming().createdAt == request.time
+          && incoming().lastSeenAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId));
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidUserSession(incoming(), userId, sessionId)
+          // Immutable identity & environment bindings (cannot be altered server-side)
+          && incoming().userId == existing().userId
+          && incoming().sessionId == existing().sessionId
+          && incoming().userAgent == existing().userAgent
+          && incoming().timezone == existing().timezone
+          && incoming().language == existing().language
+          && incoming().bindingHash == existing().bindingHash
+          && incoming().deviceLabel == existing().deviceLabel
+          && incoming().createdAt == existing().createdAt
+          // Terminal state lock: flagged/revoked sessions can never return to active
+          && existing().status == 'active'
+          && incoming().updatedAt == request.time
+          && (
+            // Action: Keep-alive heartbeat for active bound session
+            (
+              incoming().status == 'active'
+              && incoming().lastSeenAt == request.time
+              && incoming().diff(existing()).affectedKeys().hasOnly(['lastSeenAt', 'updatedAt'])
+            )
+            // Action: Flag session on binding mismatch (terminal)
+            || (
+              incoming().status == 'flagged'
+              && incoming().flagReason.size() >= 1
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'flagReason', 'updatedAt'])
+            )
+            // Action: Revoke session manually or on sign-out (terminal)
+            || (
+              incoming().status == 'revoked'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'flagReason', 'updatedAt'])
+            )
+          );
+
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(sessionId)
           && isOwner(userId);
       }
     }

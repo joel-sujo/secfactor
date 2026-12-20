@@ -43,7 +43,13 @@ import {
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PasswordEntry, PasswordEntryInput, TotpAccount, TotpAccountInput } from './types';
+import type {
+  PasswordEntry,
+  PasswordEntryInput,
+  TotpAccount,
+  TotpAccountInput,
+  UserSession,
+} from './types';
 import {
   auth,
   db,
@@ -81,6 +87,14 @@ import {
   isSessionUnlockedForToken,
   markSessionUnlockedForToken,
 } from './lib/secondaryPassword';
+import {
+  captureSessionBinding,
+  clearStoredSessionRecord,
+  detectBindingMismatch,
+  generateSessionId,
+  getStoredSessionRecord,
+  setStoredSessionRecord,
+} from './lib/sessions';
 
 type FilterKey = 'all' | 'pinned' | (typeof DEFAULT_CATEGORIES)[number];
 
@@ -113,6 +127,9 @@ function SecfactorApp() {
   const [secondaryTotpEnabled, setSecondaryTotpEnabled] = useState(false);
   const [unlockToken, setUnlockToken] = useState('');
   const [vaultUnlocked, setVaultUnlocked] = useState(false);
+  const [currentSessionId, setCurrentSessionId] = useState('');
+  const [sessions, setSessions] = useState<UserSession[]>([]);
+  const [loadingSessions, setLoadingSessions] = useState(false);
   const [signingInProvider, setSigningInProvider] = useState<'google' | 'github' | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
@@ -153,6 +170,9 @@ function SecfactorApp() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const deletingAccountRef = useRef(false);
+  const endingSessionRef = useRef(false);
+  const currentSessionDataRef = useRef<Pick<UserSession, 'userAgent' | 'timezone' | 'language' | 'bindingHash'> | null>(null);
+  const freshLoginRef = useRef(false);
 
   if (asyncError) {
     throw asyncError;
@@ -178,8 +198,13 @@ function SecfactorApp() {
       setSecondaryTotpEnabled(false);
       setUnlockToken('');
       setVaultUnlocked(false);
+      setCurrentSessionId('');
+      setSessions([]);
+      setLoadingSessions(false);
+      currentSessionDataRef.current = null;
       setAuthReady(true);
       if (!nextUser) {
+        endingSessionRef.current = false;
         setAccounts([]);
         setPasswords([]);
         setCodes({});
@@ -241,6 +266,96 @@ function SecfactorApp() {
             });
           }
         }
+        // Ensure unique per-login session bound to userAgent, timezone, and language
+        const liveBinding = await captureSessionBinding();
+        const lastSignInTime = user.metadata.lastSignInTime || '';
+        const storedRec = freshLoginRef.current ? null : getStoredSessionRecord(uid);
+        freshLoginRef.current = false;
+
+        let activeSessionId = '';
+        if (storedRec && storedRec.lastSignInTime === lastSignInTime) {
+          const existingSessRef = doc(db, 'users', uid, 'sessions', storedRec.sessionId);
+          const existingSessSnap = await getDoc(existingSessRef);
+          if (existingSessSnap.exists()) {
+            const sData = existingSessSnap.data();
+            const storedBinding = {
+              userAgent: String(sData.userAgent ?? ''),
+              timezone: String(sData.timezone ?? ''),
+              language: String(sData.language ?? ''),
+              bindingHash: String(sData.bindingHash ?? ''),
+            };
+            const mismatch = detectBindingMismatch(storedBinding, liveBinding);
+            if (sData.status !== 'active') {
+              clearStoredSessionRecord(uid);
+              clearSessionUnlocked(uid);
+              endingSessionRef.current = true;
+              if (!cancelled) {
+                setAuthError(
+                  sData.status === 'flagged'
+                    ? `Your session was flagged and logged out${sData.flagReason ? `: ${String(sData.flagReason)}` : '.'}`
+                    : 'This session has been revoked. Please sign in again.'
+                );
+              }
+              await signOut(auth);
+              return;
+            }
+            if (mismatch) {
+              try {
+                await updateDoc(existingSessRef, {
+                  status: 'flagged',
+                  flagReason: mismatch,
+                  updatedAt: serverTimestamp(),
+                });
+              } catch {
+                // proceed to log out regardless
+              }
+              clearStoredSessionRecord(uid);
+              clearSessionUnlocked(uid);
+              endingSessionRef.current = true;
+              if (!cancelled) {
+                setAuthError(`Session flagged and logged out. ${mismatch}.`);
+              }
+              await signOut(auth);
+              return;
+            }
+            activeSessionId = storedRec.sessionId;
+            currentSessionDataRef.current = storedBinding;
+            await updateDoc(existingSessRef, {
+              lastSeenAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        }
+
+        if (!activeSessionId) {
+          activeSessionId = generateSessionId();
+          const newSessRef = doc(db, 'users', uid, 'sessions', activeSessionId);
+          await setDoc(newSessRef, {
+            userId: uid,
+            sessionId: activeSessionId,
+            userAgent: liveBinding.userAgent,
+            timezone: liveBinding.timezone,
+            language: liveBinding.language,
+            bindingHash: liveBinding.bindingHash,
+            deviceLabel: liveBinding.deviceLabel,
+            status: 'active',
+            flagReason: '',
+            createdAt: serverTimestamp(),
+            lastSeenAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+          setStoredSessionRecord(uid, {
+            sessionId: activeSessionId,
+            lastSignInTime,
+          });
+          currentSessionDataRef.current = {
+            userAgent: liveBinding.userAgent,
+            timezone: liveBinding.timezone,
+            language: liveBinding.language,
+            bindingHash: liveBinding.bindingHash,
+          };
+        }
+
         const nextToken = await computeSecondaryUnlockToken(
           uid,
           nextHash,
@@ -249,6 +364,7 @@ function SecfactorApp() {
           nextTotpEnabled
         );
         if (!cancelled) {
+          setCurrentSessionId(activeSessionId);
           setSecondaryPinHash(nextHash);
           setSecondaryPinSalt(nextSalt);
           setSecondaryTotpSecret(nextTotpSecret);
@@ -258,7 +374,7 @@ function SecfactorApp() {
           setProfileReady(true);
         }
       } catch (err) {
-        if (!cancelled && !deletingAccountRef.current) {
+        if (!cancelled && !deletingAccountRef.current && !endingSessionRef.current) {
           try {
             handleFirestoreError(err, OperationType.WRITE, path);
           } catch (wrapped) {
@@ -276,6 +392,165 @@ function SecfactorApp() {
 
   // Live Firestore subscription for user's TOTP accounts (only after secondary password unlock)
   const uid = user?.uid;
+
+  // Enforce current session revocation and environment binding (user-agent, timezone, language)
+  const forceFlagAndSignOut = useCallback(
+    async (targetUid: string, targetSessionId: string, reason: string) => {
+      if (endingSessionRef.current || deletingAccountRef.current) return;
+      endingSessionRef.current = true;
+      try {
+        await updateDoc(doc(db, 'users', targetUid, 'sessions', targetSessionId), {
+          status: 'flagged',
+          flagReason: reason,
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // still force local logout if already terminated or offline
+      }
+      clearStoredSessionRecord(targetUid);
+      clearSessionUnlocked(targetUid);
+      setAccountSettingsOpen(false);
+      setAuthError(`Session flagged and logged out. ${reason}.`);
+      setFilter('all');
+      setSearchQuery('');
+      await signOut(auth);
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!authReady || !uid || !profileReady || !currentSessionId) return;
+    const sessRef = doc(db, 'users', uid, 'sessions', currentSessionId);
+
+    const unsubscribe = onSnapshot(
+      sessRef,
+      (snap) => {
+        if (endingSessionRef.current || deletingAccountRef.current) return;
+        if (!snap.exists()) {
+          endingSessionRef.current = true;
+          clearStoredSessionRecord(uid);
+          clearSessionUnlocked(uid);
+          setAccountSettingsOpen(false);
+          setAuthError('Your session was ended. Please sign in again.');
+          void signOut(auth);
+          return;
+        }
+        const data = snap.data();
+        const storedBinding = {
+          userAgent: String(data.userAgent ?? ''),
+          timezone: String(data.timezone ?? ''),
+          language: String(data.language ?? ''),
+          bindingHash: String(data.bindingHash ?? ''),
+        };
+        currentSessionDataRef.current = storedBinding;
+        if (data.status !== 'active') {
+          endingSessionRef.current = true;
+          clearStoredSessionRecord(uid);
+          clearSessionUnlocked(uid);
+          setAccountSettingsOpen(false);
+          setAuthError(
+            data.status === 'flagged'
+              ? `Your session was flagged and logged out${data.flagReason ? `: ${String(data.flagReason)}` : '.'}`
+              : 'Your session was revoked from another device or Account Center.'
+          );
+          void signOut(auth);
+          return;
+        }
+        void captureSessionBinding().then((live) => {
+          const mismatch = detectBindingMismatch(storedBinding, live);
+          if (mismatch) {
+            void forceFlagAndSignOut(uid, currentSessionId, mismatch);
+          }
+        });
+      },
+      () => {
+        // Ignore listener errors during sign-out or account deletion
+      }
+    );
+
+    const checkLiveBinding = () => {
+      const bound = currentSessionDataRef.current;
+      if (!bound || endingSessionRef.current || deletingAccountRef.current) return;
+      void captureSessionBinding().then((live) => {
+        const mismatch = detectBindingMismatch(bound, live);
+        if (mismatch) {
+          void forceFlagAndSignOut(uid, currentSessionId, mismatch);
+        }
+      });
+    };
+
+    const intervalId = window.setInterval(checkLiveBinding, 15000);
+    window.addEventListener('focus', checkLiveBinding);
+    window.addEventListener('languagechange', checkLiveBinding);
+    document.addEventListener('visibilitychange', checkLiveBinding);
+
+    return () => {
+      unsubscribe();
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', checkLiveBinding);
+      window.removeEventListener('languagechange', checkLiveBinding);
+      document.removeEventListener('visibilitychange', checkLiveBinding);
+    };
+  }, [authReady, uid, profileReady, currentSessionId, forceFlagAndSignOut]);
+
+  // Live Active Sessions list (loaded only while Account Center is open)
+  useEffect(() => {
+    if (!authReady || !uid || !accountSettingsOpen || deletingAccountRef.current) return;
+
+    setLoadingSessions(true);
+    const sessionsQuery = query(
+      collection(db, 'users', uid, 'sessions'),
+      where('userId', '==', uid),
+      limit(50)
+    );
+
+    const unsubscribe = onSnapshot(
+      sessionsQuery,
+      (snapshot) => {
+        const list: UserSession[] = snapshot.docs.map((docSnap) => {
+          const data = docSnap.data();
+          const status =
+            data.status === 'flagged' || data.status === 'revoked' ? data.status : 'active';
+          return {
+            id: docSnap.id,
+            userId: String(data.userId),
+            sessionId: String(data.sessionId ?? docSnap.id),
+            userAgent: String(data.userAgent ?? 'Unknown'),
+            timezone: String(data.timezone ?? 'UTC'),
+            language: String(data.language ?? 'en'),
+            bindingHash: String(data.bindingHash ?? ''),
+            deviceLabel: String(data.deviceLabel ?? 'Browser · Device'),
+            status,
+            flagReason: String(data.flagReason ?? ''),
+            createdAt: (data.createdAt as Timestamp) ?? null,
+            lastSeenAt: (data.lastSeenAt as Timestamp) ?? null,
+            updatedAt: (data.updatedAt as Timestamp) ?? null,
+          };
+        });
+        list.sort((a, b) => {
+          if (a.status === 'active' && b.status !== 'active') return -1;
+          if (a.status !== 'active' && b.status === 'active') return 1;
+          const aMs = a.lastSeenAt ? a.lastSeenAt.toMillis() : 0;
+          const bMs = b.lastSeenAt ? b.lastSeenAt.toMillis() : 0;
+          return bMs - aMs;
+        });
+        setSessions(list);
+        setLoadingSessions(false);
+      },
+      (error) => {
+        setLoadingSessions(false);
+        if (deletingAccountRef.current || endingSessionRef.current) return;
+        try {
+          handleFirestoreError(error, OperationType.LIST, `users/${uid}/sessions`);
+        } catch (wrapped) {
+          setAsyncError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
+      }
+    );
+
+    return unsubscribe;
+  }, [authReady, uid, accountSettingsOpen]);
+
   useEffect(() => {
     if (!authReady || !uid || !profileReady || !vaultUnlocked || deletingAccountRef.current) return;
 
@@ -456,10 +731,13 @@ function SecfactorApp() {
   const handleSignIn = async (providerKey: 'google' | 'github') => {
     setAuthError(null);
     setAuthNotice(null);
+    freshLoginRef.current = true;
+    endingSessionRef.current = false;
     setSigningInProvider(providerKey);
     try {
       await signInWithPopup(auth, providerKey === 'github' ? githubProvider : googleProvider);
     } catch (err) {
+      freshLoginRef.current = false;
       const code = (err as { code?: string })?.code || '';
       const msg = err instanceof Error ? err.message : '';
       const message =
@@ -479,10 +757,64 @@ function SecfactorApp() {
   };
 
   const handleSignOut = async () => {
-    if (uid) clearSessionUnlocked(uid);
+    endingSessionRef.current = true;
+    if (uid && currentSessionId) {
+      try {
+        await updateDoc(doc(db, 'users', uid, 'sessions', currentSessionId), {
+          status: 'revoked',
+          flagReason: 'Signed out by user',
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        // still complete local sign-out
+      }
+    }
+    if (uid) {
+      clearStoredSessionRecord(uid);
+      clearSessionUnlocked(uid);
+    }
     await signOut(auth);
     setFilter('all');
     setSearchQuery('');
+  };
+
+  const handleRevokeSession = async (targetSessionId: string) => {
+    if (!uid) return;
+    if (targetSessionId === currentSessionId) {
+      setAccountSettingsOpen(false);
+      await handleSignOut();
+      return;
+    }
+    await updateDoc(doc(db, 'users', uid, 'sessions', targetSessionId), {
+      status: 'revoked',
+      flagReason: 'Revoked from Account Center',
+      updatedAt: serverTimestamp(),
+    });
+    showToast('Session revoked', 'info');
+  };
+
+  const handleRevokeOtherSessions = async () => {
+    if (!uid) return;
+    const others = sessions.filter(
+      (s) => s.status === 'active' && s.sessionId !== currentSessionId
+    );
+    if (others.length === 0) return;
+    const batch = writeBatch(db);
+    others.forEach((s) => {
+      batch.update(doc(db, 'users', uid, 'sessions', s.sessionId), {
+        status: 'revoked',
+        flagReason: 'Revoked all other sessions',
+        updatedAt: serverTimestamp(),
+      });
+    });
+    await batch.commit();
+    showToast(`Revoked ${others.length} other session${others.length === 1 ? '' : 's'}`, 'info');
+  };
+
+  const handleDeleteSessionRecord = async (targetSessionId: string) => {
+    if (!uid || targetSessionId === currentSessionId) return;
+    await deleteDoc(doc(db, 'users', uid, 'sessions', targetSessionId));
+    showToast('Session record removed', 'info');
   };
 
   const handleSaveSecondaryPin = async (newPin: string) => {
@@ -614,8 +946,8 @@ function SecfactorApp() {
 
     deletingAccountRef.current = true;
     try {
-      // Delete all 2FA accounts and saved passwords in batches of 100
-      for (const subName of ['accounts', 'passwords'] as const) {
+      // Delete all 2FA accounts, saved passwords, and login sessions in batches of 100
+      for (const subName of ['accounts', 'passwords', 'sessions'] as const) {
         while (true) {
           const q = query(
             collection(db, 'users', targetUid, subName),
@@ -632,6 +964,7 @@ function SecfactorApp() {
 
       // Delete user profile document
       await deleteDoc(doc(db, 'users', targetUid));
+      clearStoredSessionRecord(targetUid);
       clearSessionUnlocked(targetUid);
 
       // Immediately delete Firebase Auth user
@@ -1711,6 +2044,12 @@ function SecfactorApp() {
         secondaryPinSalt={secondaryPinSalt}
         secondaryTotpSecret={secondaryTotpSecret}
         secondaryTotpEnabled={secondaryTotpEnabled}
+        currentSessionId={currentSessionId}
+        sessions={sessions}
+        loadingSessions={loadingSessions}
+        onRevokeSession={handleRevokeSession}
+        onRevokeOtherSessions={handleRevokeOtherSessions}
+        onDeleteSessionRecord={handleDeleteSessionRecord}
         onClose={() => setAccountSettingsOpen(false)}
         onUserUpdated={() => setUserRefreshTick((t) => t + 1)}
         onSaveSecondaryPin={handleSaveSecondaryPin}

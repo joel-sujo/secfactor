@@ -2193,6 +2193,82 @@
         } catch { /* ignore */ }
       }
 
+      // --- Bound Login Sessions (userAgent, timezone, language) ---
+      const SESSION_ID_RE = /^ses_[a-f0-9]{24}$/;
+      function generateSessionId() {
+        const bytes = crypto.getRandomValues(new Uint8Array(12));
+        return 'ses_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+      }
+      function formatShortSessionId(id) {
+        if (!id || id.length <= 14) return id || '';
+        return `${id.slice(0, 8)}…${id.slice(-4)}`;
+      }
+      function parseDeviceLabel(ua) {
+        const s = ua || '';
+        let browser = 'Browser';
+        if (/Edg\//i.test(s)) browser = 'Edge';
+        else if (/OPR\//i.test(s) || /Opera/i.test(s)) browser = 'Opera';
+        else if (/SamsungBrowser/i.test(s)) browser = 'Samsung Internet';
+        else if (/Firefox\//i.test(s) || /FxiOS\//i.test(s)) browser = 'Firefox';
+        else if (/Chrome\//i.test(s) || /CriOS\//i.test(s)) browser = 'Chrome';
+        else if (/Safari\//i.test(s)) browser = 'Safari';
+        let os = 'Device';
+        if (/iPhone/i.test(s)) os = 'iPhone';
+        else if (/iPad/i.test(s)) os = 'iPad';
+        else if (/Android/i.test(s)) os = 'Android';
+        else if (/Mac OS X|Macintosh/i.test(s)) os = 'macOS';
+        else if (/Windows NT/i.test(s)) os = 'Windows';
+        else if (/CrOS/i.test(s)) os = 'ChromeOS';
+        else if (/Linux/i.test(s)) os = 'Linux';
+        return `${browser} · ${os}`.slice(0, 100);
+      }
+      async function captureSessionBinding() {
+        const userAgent = (navigator.userAgent || 'Unknown').trim().slice(0, 512) || 'Unknown';
+        let tz = 'UTC';
+        try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { tz = 'UTC'; }
+        const timezone = (tz.trim() || 'UTC').slice(0, 100);
+        const language = ((navigator.language || navigator.languages?.[0] || 'en').trim() || 'en').slice(0, 64);
+        const payload = `secfactor_bind_v1|${userAgent}|${timezone}|${language}`;
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(payload));
+        const bindingHash = bytesToB64(new Uint8Array(digest));
+        return { userAgent, timezone, language, bindingHash, deviceLabel: parseDeviceLabel(userAgent) };
+      }
+      function detectBindingMismatch(stored, current) {
+        const changed = [];
+        if (stored.userAgent !== current.userAgent) changed.push('user-agent');
+        if (stored.timezone !== current.timezone) changed.push('timezone');
+        if (stored.language !== current.language) changed.push('language');
+        if (changed.length === 0 && stored.bindingHash !== current.bindingHash) changed.push('binding hash');
+        if (changed.length === 0) return null;
+        return `Binding mismatch: ${changed.join(', ')} changed`.slice(0, 200);
+      }
+      function formatRelativeTime(ms) {
+        if (!ms || !Number.isFinite(ms)) return 'Just now';
+        const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+        if (sec < 45) return 'Active now';
+        const min = Math.floor(sec / 60);
+        if (min < 60) return `${min}m ago`;
+        const hr = Math.floor(min / 60);
+        if (hr < 24) return `${hr}h ago`;
+        const day = Math.floor(hr / 24);
+        if (day < 7) return `${day}d ago`;
+        return new Date(ms).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      }
+      function getSessionRecKey(uid) { return `secfactor_session_rec_${uid}`; }
+      function getStoredSessionRecord(uid) {
+        try {
+          const parsed = JSON.parse(sessionStorage.getItem(getSessionRecKey(uid)) || 'null');
+          if (parsed && SESSION_ID_RE.test(parsed.sessionId) && typeof parsed.lastSignInTime === 'string') return parsed;
+          return null;
+        } catch { return null; }
+      }
+      function setStoredSessionRecord(uid, rec) {
+        try { sessionStorage.setItem(getSessionRecKey(uid), JSON.stringify(rec)); } catch { /* ignore */ }
+      }
+      function clearStoredSessionRecord(uid) {
+        try { sessionStorage.removeItem(getSessionRecKey(uid)); } catch { /* ignore */ }
+      }
+
       function downloadJson(obj, filename) {
         const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -2254,6 +2330,11 @@
       let auth, db, googleProvider, githubProvider;
       let unsubscribeAccounts = null;
       let unsubscribePasswords = null;
+      let unsubscribeCurrentSession = null;
+      let unsubscribeSessionsList = null;
+      let currentSessionBinding = null;
+      let endingSession = false;
+      let freshLoginPending = false;
       let cameraStream = null;
       let scanRaf = null;
       let toastTimer = null;
@@ -2271,6 +2352,9 @@
         secondaryTotpEnabled: false,
         unlockToken: '',
         vaultUnlocked: false,
+        currentSessionId: '',
+        sessions: [],
+        loadingSessions: false,
         deletingAccount: false,
         pinUnlockAttempts: 0,
         pinCooldownUntil: 0,
@@ -2355,6 +2439,7 @@
 
       function closeModal() {
         stopCamera();
+        if (unsubscribeSessionsList) { unsubscribeSessionsList(); unsubscribeSessionsList = null; }
         state.modal = null;
         render();
       }
@@ -3130,11 +3215,15 @@
             pinBusy: false,
             pinError: null,
             pinNotice: null,
+            sessionBusy: null,
+            sessionError: null,
+            showSessionHistory: false,
             deleteOpen: false,
             deleteConfirm: '',
             deleteBusy: false,
             deleteError: null,
           };
+          if (state.user?.uid) attachSessionsListListener(state.user.uid);
           render();
         };
         document.getElementById('btn-tool-account')?.addEventListener('click', openAccountModal);
@@ -3718,12 +3807,84 @@
                     </div>
                   </div>
 
+                  <!-- Active & Bound Login Sessions -->
+                  <div style="display:flex;flex-direction:column;gap:10px;padding-top:4px">
+                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+                      <div>
+                        <div style="font-size:14px;font-weight:600;color:#fff">Active sessions</div>
+                        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;line-height:1.45">Each sign-in creates a unique session bound to your browser user-agent, timezone, and language. Changing any bound attribute flags and signs out that session.</div>
+                      </div>
+                      ${(() => {
+                        const others = (state.sessions || []).filter((s) => s.status === 'active' && s.sessionId !== state.currentSessionId).length;
+                        return others > 0
+                          ? `<button type="button" class="btn btn-secondary" id="btn-revoke-other-sessions" style="font-size:12px;padding:7px 10px;flex-shrink:0" ${m.sessionBusy ? 'disabled' : ''}>${m.sessionBusy === '__others__' ? 'Revoking…' : `Revoke others (${others})`}</button>`
+                          : '';
+                      })()}
+                    </div>
+                    ${m.sessionError ? `<div class="alert error" role="alert">${escapeHtml(m.sessionError)}</div>` : ''}
+                    <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden">
+                      ${(() => {
+                        const activeList = (state.sessions || []).filter((s) => s.status === 'active');
+                        if (state.loadingSessions) return `<div style="padding:14px;font-size:12px;color:var(--text-muted)">Loading active sessions…</div>`;
+                        if (!activeList.length) return `<div style="padding:14px;font-size:12px;color:var(--text-muted)">No active sessions recorded.</div>`;
+                        return activeList.map((sess, i) => {
+                          const isCur = sess.sessionId === state.currentSessionId;
+                          const lastMs = sess.lastSeenAt?.toMillis ? sess.lastSeenAt.toMillis() : null;
+                          return `
+                            <div style="padding:12px 14px;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px;${i > 0 ? 'border-top:1px solid var(--border)' : ''}">
+                              <div style="min-width:0;flex:1 1 200px;display:flex;flex-direction:column;gap:4px">
+                                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+                                  <span style="font-size:13.5px;font-weight:600;color:#fff">${escapeHtml(sess.deviceLabel)}</span>
+                                  ${isCur ? `<span style="font-size:11px;font-weight:500;color:var(--emerald)">This device</span>` : ''}
+                                </div>
+                                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:11px;color:var(--text-muted)">
+                                  <span class="font-mono" style="color:#cbd5e1" title="${escapeHtml(sess.sessionId)}">${escapeHtml(formatShortSessionId(sess.sessionId))}</span>
+                                  <span>${escapeHtml(sess.timezone)} · ${escapeHtml(sess.language)}</span>
+                                  <span>${escapeHtml(formatRelativeTime(lastMs))}</span>
+                                </div>
+                                <div style="font-size:11px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%" title="${escapeHtml(sess.userAgent)}">${escapeHtml(sess.userAgent)}</div>
+                              </div>
+                              <button type="button" class="btn btn-secondary" data-revoke-session="${escapeHtml(sess.sessionId)}" style="font-size:12px;padding:7px 12px;flex-shrink:0" ${m.sessionBusy ? 'disabled' : ''}>${m.sessionBusy === sess.sessionId ? 'Revoking…' : (isCur ? 'Sign out' : 'Revoke')}</button>
+                            </div>
+                          `;
+                        }).join('');
+                      })()}
+                    </div>
+                    ${(() => {
+                      const inactiveList = (state.sessions || []).filter((s) => s.status !== 'active');
+                      if (!inactiveList.length) return '';
+                      return `
+                        <div style="display:flex;flex-direction:column;gap:8px">
+                          <button type="button" id="btn-toggle-session-history" style="align-self:flex-start;font-size:12px;font-weight:500;color:var(--text-muted)">${m.showSessionHistory ? 'Hide' : 'Show'} revoked &amp; flagged sessions (${inactiveList.length})</button>
+                          ${m.showSessionHistory ? `
+                            <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden">
+                              ${inactiveList.map((sess, i) => `
+                                <div style="padding:10px 14px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;${i > 0 ? 'border-top:1px solid var(--border)' : ''}">
+                                  <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:3px">
+                                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px">
+                                      <span style="font-weight:600;color:${sess.status === 'flagged' ? '#fcd34d' : 'var(--text-muted)'}">${sess.status === 'flagged' ? 'Flagged' : 'Revoked'}</span>
+                                      <span style="color:#cbd5e1">${escapeHtml(sess.deviceLabel)}</span>
+                                      <span class="font-mono" style="font-size:11px;color:var(--text-dim)">${escapeHtml(formatShortSessionId(sess.sessionId))}</span>
+                                    </div>
+                                    ${sess.flagReason ? `<div style="font-size:11px;color:var(--text-muted)">${escapeHtml(sess.flagReason)}</div>` : ''}
+                                    <div style="font-size:11px;color:var(--text-dim)">${escapeHtml(sess.timezone)} · ${escapeHtml(sess.language)}</div>
+                                  </div>
+                                  <button type="button" class="btn btn-secondary" data-delete-session="${escapeHtml(sess.sessionId)}" style="font-size:11px;padding:5px 10px;flex-shrink:0" ${m.sessionBusy ? 'disabled' : ''}>${m.sessionBusy === `del:${sess.sessionId}` ? 'Removing…' : 'Clear'}</button>
+                                </div>
+                              `).join('')}
+                            </div>
+                          ` : ''}
+                        </div>
+                      `;
+                    })()}
+                  </div>
+
                   <!-- Delete Account Danger Zone -->
                   <div style="border:1px solid rgba(239,68,68,0.28);background:rgba(239,68,68,0.05);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px">
                     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
                       <div>
                         <div style="font-size:14px;font-weight:600;color:#fca5a5">Delete account</div>
-                        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;line-height:1.45">Immediately and permanently deletes your secfactor account, profile, secondary protection, and all synced 2FA tokens and passwords.</div>
+                        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;line-height:1.45">Immediately and permanently deletes your secfactor account, profile, secondary protection, sessions, and all synced 2FA tokens and passwords.</div>
                       </div>
                       ${!m.deleteOpen ? `<button type="button" class="btn btn-danger" id="btn-open-del-account" style="font-size:12px;padding:7px 12px;flex-shrink:0">${ICONS.trash}<span>Delete</span></button>` : ''}
                     </div>
@@ -4448,6 +4609,35 @@
           document.getElementById('btn-cancel-del-account')?.addEventListener('click', () => {
             m.deleteOpen = false; m.deleteConfirm = ''; m.deleteError = null; render();
           });
+          // Active sessions handlers
+          document.getElementById('btn-toggle-session-history')?.addEventListener('click', () => {
+            m.showSessionHistory = !m.showSessionHistory;
+            render();
+          });
+          document.getElementById('btn-revoke-other-sessions')?.addEventListener('click', async () => {
+            m.sessionError = null; m.sessionBusy = '__others__'; render();
+            try { await revokeOtherSessions(); } catch (err) { m.sessionError = err instanceof Error ? err.message : 'Could not revoke other sessions.'; }
+            m.sessionBusy = null; render();
+          });
+          appEl.querySelectorAll('[data-revoke-session]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const sid = btn.dataset.revokeSession;
+              if (!sid) return;
+              m.sessionError = null; m.sessionBusy = sid; render();
+              try { await revokeSessionById(sid); } catch (err) { m.sessionError = err instanceof Error ? err.message : 'Could not revoke session.'; }
+              m.sessionBusy = null; if (state.modal === m) render();
+            });
+          });
+          appEl.querySelectorAll('[data-delete-session]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const sid = btn.dataset.deleteSession;
+              if (!sid) return;
+              m.sessionError = null; m.sessionBusy = `del:${sid}`; render();
+              try { await deleteSessionRecordById(sid); } catch (err) { m.sessionError = err instanceof Error ? err.message : 'Could not remove session record.'; }
+              m.sessionBusy = null; if (state.modal === m) render();
+            });
+          });
+
           const delInput = document.getElementById('input-del-confirm');
           if (delInput) {
             delInput.addEventListener('input', () => {
@@ -4604,6 +4794,8 @@
       async function handleSignIn(providerKey = 'google') {
         state.authError = null;
         state.authNotice = null;
+        freshLoginPending = true;
+        endingSession = false;
         state.signingIn = true;
         state.signingInProvider = providerKey;
         render();
@@ -4611,6 +4803,7 @@
           const provider = providerKey === 'github' ? githubProvider : googleProvider;
           await signInWithPopup(auth, provider);
         } catch (err) {
+          freshLoginPending = false;
           const code = err?.code || '';
           const msg = err?.message || '';
           const projectId = auth?.app?.options?.projectId || 'unknown-project';
@@ -4635,12 +4828,164 @@
       }
 
       async function handleSignOut() {
-        if (state.user?.uid) clearSessionUnlocked(state.user.uid);
+        endingSession = true;
+        const uid = state.user?.uid;
+        const sid = state.currentSessionId;
+        if (unsubscribeCurrentSession) { unsubscribeCurrentSession(); unsubscribeCurrentSession = null; }
+        if (unsubscribeSessionsList) { unsubscribeSessionsList(); unsubscribeSessionsList = null; }
+        if (uid && sid) {
+          try {
+            await updateDoc(doc(db, 'users', uid, 'sessions', sid), {
+              status: 'revoked',
+              flagReason: 'Signed out by user',
+              updatedAt: serverTimestamp(),
+            });
+          } catch { /* proceed with sign-out */ }
+        }
+        if (uid) {
+          clearStoredSessionRecord(uid);
+          clearSessionUnlocked(uid);
+        }
         if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
         if (unsubscribePasswords) { unsubscribePasswords(); unsubscribePasswords = null; }
         await signOut(auth);
         state.filter = 'all';
         state.search = '';
+      }
+
+      async function forceFlagAndSignOut(uid, sid, reason) {
+        if (endingSession || state.deletingAccount) return;
+        endingSession = true;
+        if (unsubscribeCurrentSession) { unsubscribeCurrentSession(); unsubscribeCurrentSession = null; }
+        if (unsubscribeSessionsList) { unsubscribeSessionsList(); unsubscribeSessionsList = null; }
+        try {
+          await updateDoc(doc(db, 'users', uid, 'sessions', sid), {
+            status: 'flagged',
+            flagReason: reason,
+            updatedAt: serverTimestamp(),
+          });
+        } catch { /* proceed with sign-out */ }
+        clearStoredSessionRecord(uid);
+        clearSessionUnlocked(uid);
+        state.modal = null;
+        state.authError = `Session flagged and logged out. ${reason}.`;
+        await signOut(auth);
+      }
+
+      function attachCurrentSessionListener(uid, sid) {
+        if (unsubscribeCurrentSession) unsubscribeCurrentSession();
+        const sessRef = doc(db, 'users', uid, 'sessions', sid);
+        unsubscribeCurrentSession = onSnapshot(sessRef, (snap) => {
+          if (endingSession || state.deletingAccount) return;
+          if (!snap.exists()) {
+            endingSession = true;
+            clearStoredSessionRecord(uid);
+            clearSessionUnlocked(uid);
+            state.modal = null;
+            state.authError = 'Your session was ended. Please sign in again.';
+            void signOut(auth);
+            return;
+          }
+          const data = snap.data();
+          const storedBinding = {
+            userAgent: String(data.userAgent ?? ''),
+            timezone: String(data.timezone ?? ''),
+            language: String(data.language ?? ''),
+            bindingHash: String(data.bindingHash ?? ''),
+          };
+          currentSessionBinding = storedBinding;
+          if (data.status !== 'active') {
+            endingSession = true;
+            clearStoredSessionRecord(uid);
+            clearSessionUnlocked(uid);
+            state.modal = null;
+            state.authError = data.status === 'flagged'
+              ? `Your session was flagged and logged out${data.flagReason ? `: ${String(data.flagReason)}` : '.'}`
+              : 'Your session was revoked from another device or Account Center.';
+            void signOut(auth);
+            return;
+          }
+          void captureSessionBinding().then((live) => {
+            const mismatch = detectBindingMismatch(storedBinding, live);
+            if (mismatch) void forceFlagAndSignOut(uid, sid, mismatch);
+          });
+        }, () => { /* ignore errors during sign-out */ });
+      }
+
+      function attachSessionsListListener(uid) {
+        if (unsubscribeSessionsList) unsubscribeSessionsList();
+        state.loadingSessions = true;
+        const q = query(collection(db, 'users', uid, 'sessions'), where('userId', '==', uid), limit(50));
+        unsubscribeSessionsList = onSnapshot(q, (snap) => {
+          const list = snap.docs.map((docSnap) => {
+            const d = docSnap.data();
+            return {
+              id: docSnap.id,
+              userId: String(d.userId),
+              sessionId: String(d.sessionId ?? docSnap.id),
+              userAgent: String(d.userAgent ?? 'Unknown'),
+              timezone: String(d.timezone ?? 'UTC'),
+              language: String(d.language ?? 'en'),
+              bindingHash: String(d.bindingHash ?? ''),
+              deviceLabel: String(d.deviceLabel ?? 'Browser · Device'),
+              status: d.status === 'flagged' || d.status === 'revoked' ? d.status : 'active',
+              flagReason: String(d.flagReason ?? ''),
+              createdAt: d.createdAt || null,
+              lastSeenAt: d.lastSeenAt || null,
+              updatedAt: d.updatedAt || null,
+            };
+          });
+          list.sort((a, b) => {
+            if (a.status === 'active' && b.status !== 'active') return -1;
+            if (a.status !== 'active' && b.status === 'active') return 1;
+            return (b.lastSeenAt?.toMillis?.() || 0) - (a.lastSeenAt?.toMillis?.() || 0);
+          });
+          state.sessions = list;
+          state.loadingSessions = false;
+          if (state.modal?.type === 'accountSettings') render();
+        }, () => {
+          state.loadingSessions = false;
+        });
+      }
+
+      async function revokeSessionById(targetSid) {
+        const uid = auth?.currentUser?.uid;
+        if (!uid) return;
+        if (targetSid === state.currentSessionId) {
+          closeModal();
+          await handleSignOut();
+          return;
+        }
+        await updateDoc(doc(db, 'users', uid, 'sessions', targetSid), {
+          status: 'revoked',
+          flagReason: 'Revoked from Account Center',
+          updatedAt: serverTimestamp(),
+        });
+        showToast('Session revoked', 'info');
+      }
+
+      async function revokeOtherSessions() {
+        const uid = auth?.currentUser?.uid;
+        if (!uid) return;
+        const others = (state.sessions || []).filter((s) => s.status === 'active' && s.sessionId !== state.currentSessionId);
+        if (!others.length) return;
+        const batch = writeBatch(db);
+        others.forEach((s) => {
+          batch.update(doc(db, 'users', uid, 'sessions', s.sessionId), {
+            status: 'revoked',
+            flagReason: 'Revoked all other sessions',
+            updatedAt: serverTimestamp(),
+          });
+        });
+        await batch.commit();
+        showToast(`Revoked ${others.length} other session${others.length === 1 ? '' : 's'}`, 'info');
+      }
+
+      async function deleteSessionRecordById(targetSid) {
+        const uid = auth?.currentUser?.uid;
+        if (!uid || targetSid === state.currentSessionId) return;
+        await deleteDoc(doc(db, 'users', uid, 'sessions', targetSid));
+        showToast('Session record removed', 'info');
       }
 
       async function saveSecondaryPin(newPin) {
@@ -4743,10 +5088,12 @@
         }
 
         state.deletingAccount = true;
+        if (unsubscribeCurrentSession) { unsubscribeCurrentSession(); unsubscribeCurrentSession = null; }
+        if (unsubscribeSessionsList) { unsubscribeSessionsList(); unsubscribeSessionsList = null; }
         if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
         if (unsubscribePasswords) { unsubscribePasswords(); unsubscribePasswords = null; }
         try {
-          for (const subName of ['accounts', 'passwords']) {
+          for (const subName of ['accounts', 'passwords', 'sessions']) {
             while (true) {
               const q = query(collection(db, 'users', targetUid, subName), where('userId', '==', targetUid), limit(100));
               const snap = await getDocs(q);
@@ -4758,6 +5105,7 @@
           }
 
           await deleteDoc(doc(db, 'users', targetUid));
+          clearStoredSessionRecord(targetUid);
           clearSessionUnlocked(targetUid);
 
           try {
@@ -4814,7 +5162,77 @@
               await updateDoc(userRef, { email: safeEmail, displayName: safeName, photoURL: safePhoto, updatedAt: serverTimestamp() });
             }
           }
+          // Ensure unique bound session per login
+          const liveBinding = await captureSessionBinding();
+          const lastSignInTime = user.metadata?.lastSignInTime || '';
+          const storedRec = freshLoginPending ? null : getStoredSessionRecord(uid);
+          freshLoginPending = false;
+          let activeSessionId = '';
+          if (storedRec && storedRec.lastSignInTime === lastSignInTime) {
+            const sRef = doc(db, 'users', uid, 'sessions', storedRec.sessionId);
+            const sSnap = await getDoc(sRef);
+            if (sSnap.exists()) {
+              const sd = sSnap.data();
+              const bound = {
+                userAgent: String(sd.userAgent ?? ''),
+                timezone: String(sd.timezone ?? ''),
+                language: String(sd.language ?? ''),
+                bindingHash: String(sd.bindingHash ?? ''),
+              };
+              if (sd.status !== 'active') {
+                clearStoredSessionRecord(uid);
+                clearSessionUnlocked(uid);
+                endingSession = true;
+                state.authError = sd.status === 'flagged'
+                  ? `Your session was flagged and logged out${sd.flagReason ? `: ${String(sd.flagReason)}` : '.'}`
+                  : 'This session has been revoked. Please sign in again.';
+                await signOut(auth);
+                return;
+              }
+              const mismatch = detectBindingMismatch(bound, liveBinding);
+              if (mismatch) {
+                try {
+                  await updateDoc(sRef, { status: 'flagged', flagReason: mismatch, updatedAt: serverTimestamp() });
+                } catch { /* proceed */ }
+                clearStoredSessionRecord(uid);
+                clearSessionUnlocked(uid);
+                endingSession = true;
+                state.authError = `Session flagged and logged out. ${mismatch}.`;
+                await signOut(auth);
+                return;
+              }
+              activeSessionId = storedRec.sessionId;
+              currentSessionBinding = bound;
+              await updateDoc(sRef, { lastSeenAt: serverTimestamp(), updatedAt: serverTimestamp() });
+            }
+          }
+          if (!activeSessionId) {
+            activeSessionId = generateSessionId();
+            await setDoc(doc(db, 'users', uid, 'sessions', activeSessionId), {
+              userId: uid,
+              sessionId: activeSessionId,
+              userAgent: liveBinding.userAgent,
+              timezone: liveBinding.timezone,
+              language: liveBinding.language,
+              bindingHash: liveBinding.bindingHash,
+              deviceLabel: liveBinding.deviceLabel,
+              status: 'active',
+              flagReason: '',
+              createdAt: serverTimestamp(),
+              lastSeenAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+            setStoredSessionRecord(uid, { sessionId: activeSessionId, lastSignInTime });
+            currentSessionBinding = {
+              userAgent: liveBinding.userAgent,
+              timezone: liveBinding.timezone,
+              language: liveBinding.language,
+              bindingHash: liveBinding.bindingHash,
+            };
+          }
+
           const nextToken = await computeSecondaryUnlockToken(uid, nextHash, nextSalt, nextTotpSecret, nextTotpEnabled);
+          state.currentSessionId = activeSessionId;
           state.secondaryPinHash = nextHash;
           state.secondaryPinSalt = nextSalt;
           state.secondaryTotpSecret = nextTotpSecret;
@@ -4822,6 +5240,7 @@
           state.unlockToken = nextToken;
           state.vaultUnlocked = !nextToken || isSessionUnlockedForToken(uid, nextToken);
           state.profileReady = true;
+          attachCurrentSessionListener(uid, activeSessionId);
           if (state.vaultUnlocked) {
             attachAccountsListener(uid);
             attachPasswordsListener(uid);
@@ -4829,7 +5248,7 @@
             render();
           }
         } catch (err) {
-          if (!state.deletingAccount) {
+          if (!state.deletingAccount && !endingSession) {
             const wrapped = handleFirestoreError(err, OperationType.WRITE, `users/${uid}`);
             showToast(wrapped.message, 'error');
           }
@@ -5338,10 +5757,17 @@
             state.pinUnlockDraft = '';
             state.totpUnlockDraft = '';
             state.vaultUnlocked = false;
+            state.currentSessionId = '';
+            state.sessions = [];
+            state.loadingSessions = false;
+            currentSessionBinding = null;
             state.pinUnlockError = null;
             state.pinUnlockAttempts = 0;
             state.pinCooldownUntil = 0;
             if (!nextUser) {
+              endingSession = false;
+              if (unsubscribeCurrentSession) { unsubscribeCurrentSession(); unsubscribeCurrentSession = null; }
+              if (unsubscribeSessionsList) { unsubscribeSessionsList(); unsubscribeSessionsList = null; }
               if (unsubscribeAccounts) { unsubscribeAccounts(); unsubscribeAccounts = null; }
               if (unsubscribePasswords) { unsubscribePasswords(); unsubscribePasswords = null; }
               state.accounts = [];
@@ -5355,6 +5781,21 @@
               void ensureProfile(nextUser);
             }
           });
+
+          const checkLiveSessionBinding = () => {
+            if (!state.user?.uid || !state.currentSessionId || !currentSessionBinding || endingSession || state.deletingAccount) return;
+            const uid = state.user.uid;
+            const sid = state.currentSessionId;
+            const bound = currentSessionBinding;
+            void captureSessionBinding().then((live) => {
+              const mismatch = detectBindingMismatch(bound, live);
+              if (mismatch) void forceFlagAndSignOut(uid, sid, mismatch);
+            });
+          };
+          setInterval(checkLiveSessionBinding, 15000);
+          window.addEventListener('focus', checkLiveSessionBinding);
+          window.addEventListener('languagechange', checkLiveSessionBinding);
+          document.addEventListener('visibilitychange', checkLiveSessionBinding);
 
           setInterval(updateLiveTimersOnly, 250);
         } catch {

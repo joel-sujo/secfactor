@@ -236,6 +236,97 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "UserSession": {
+      "title": "Bound Login Session",
+      "description": "Unique per-login session bound immutably to userAgent, timezone, language, and bindingHash.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^ses_[a-f0-9]{24}$",
+          "description": "Cryptographically unique login session identifier matching the document ID."
+        },
+        "userAgent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "description": "Immutable browser user-agent captured at sign-in."
+        },
+        "timezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Immutable IANA timezone captured at sign-in."
+        },
+        "language": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "Immutable browser language tag captured at sign-in."
+        },
+        "bindingHash": {
+          "type": "string",
+          "minLength": 32,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9+/=]+$",
+          "description": "Immutable base64 SHA-256 hash of userAgent|timezone|language."
+        },
+        "deviceLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Human-readable browser and platform label derived from userAgent."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "flagged", "revoked"],
+          "description": "Session lifecycle status. flagged and revoked are terminal states."
+        },
+        "flagReason": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Reason when a session is flagged or revoked, or empty string when active."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when session was created."
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last verified activity."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when session was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "sessionId",
+        "userAgent",
+        "timezone",
+        "language",
+        "bindingHash",
+        "deviceLabel",
+        "status",
+        "flagReason",
+        "createdAt",
+        "lastSeenAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -250,6 +341,10 @@
     "/users/{userId}/passwords/{passwordId}": {
       "schema": { "$ref": "#/entities/PasswordEntry" },
       "description": "Private subcollection of saved passwords belonging strictly to {userId}."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/UserSession" },
+      "description": "Private subcollection of unique bound login sessions belonging strictly to {userId}."
     }
   }
 }

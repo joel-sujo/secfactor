@@ -85,3 +85,21 @@ export interface PasswordEntryInput {
   accentColor: string;
   pinned: boolean;
 }
+
+export type SessionStatus = 'active' | 'flagged' | 'revoked';
+
+export interface UserSession {
+  id: string;
+  userId: string;
+  sessionId: string;
+  userAgent: string;
+  timezone: string;
+  language: string;
+  bindingHash: string;
+  deviceLabel: string;
+  status: SessionStatus;
+  flagReason: string;
+  createdAt: Timestamp | null;
+  lastSeenAt: Timestamp | null;
+  updatedAt: Timestamp | null;
+}

@@ -1,14 +1,17 @@
 import { linkWithPopup, unlink, type User } from 'firebase/auth';
 import QRCode from 'qrcode';
 import {
+  AlertTriangle,
   Check,
   Copy,
   Eye,
   EyeOff,
+  Globe,
   KeyRound,
   Link2,
   Lock,
   LogOut,
+  MonitorSmartphone,
   Shield,
   ShieldCheck,
   Trash2,
@@ -33,6 +36,8 @@ import {
   getPeriodProgress,
 } from '../lib/totp';
 import { CountdownRing } from './CountdownRing';
+import type { UserSession } from '../types';
+import { formatRelativeSessionTime, formatShortSessionId } from '../lib/sessions';
 
 interface AccountSettingsModalProps {
   open: boolean;
@@ -41,6 +46,12 @@ interface AccountSettingsModalProps {
   secondaryPinSalt: string;
   secondaryTotpSecret: string;
   secondaryTotpEnabled: boolean;
+  currentSessionId: string;
+  sessions: UserSession[];
+  loadingSessions: boolean;
+  onRevokeSession: (sessionId: string) => Promise<void>;
+  onRevokeOtherSessions: () => Promise<void>;
+  onDeleteSessionRecord: (sessionId: string) => Promise<void>;
   onClose: () => void;
   onUserUpdated: () => void;
   onSaveSecondaryPin: (newPin: string) => Promise<void>;
@@ -64,6 +75,12 @@ export function AccountSettingsModal({
   secondaryPinSalt,
   secondaryTotpSecret,
   secondaryTotpEnabled,
+  currentSessionId,
+  sessions,
+  loadingSessions,
+  onRevokeSession,
+  onRevokeOtherSessions,
+  onDeleteSessionRecord,
   onClose,
   onUserUpdated,
   onSaveSecondaryPin,
@@ -74,6 +91,9 @@ export function AccountSettingsModal({
   onDeleteAccount,
   onSignOut,
 }: AccountSettingsModalProps) {
+  const [sessionBusyId, setSessionBusyId] = useState<string | null>(null);
+  const [sessionError, setSessionError] = useState<string | null>(null);
+  const [showSessionHistory, setShowSessionHistory] = useState(false);
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -178,9 +198,50 @@ export function AccountSettingsModal({
     setTotpDisableCode('');
     setTotpError(null);
     setTotpNotice(null);
+    setSessionError(null);
     setError(null);
     setNotice(null);
     onClose();
+  };
+
+  const activeSessions = sessions.filter((s) => s.status === 'active');
+  const inactiveSessions = sessions.filter((s) => s.status !== 'active');
+  const otherActiveCount = activeSessions.filter((s) => s.sessionId !== currentSessionId).length;
+
+  const handleRevokeOne = async (sessionId: string) => {
+    setSessionError(null);
+    setSessionBusyId(sessionId);
+    try {
+      await onRevokeSession(sessionId);
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : 'Could not revoke session.');
+    } finally {
+      setSessionBusyId(null);
+    }
+  };
+
+  const handleRevokeOthers = async () => {
+    setSessionError(null);
+    setSessionBusyId('__others__');
+    try {
+      await onRevokeOtherSessions();
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : 'Could not revoke other sessions.');
+    } finally {
+      setSessionBusyId(null);
+    }
+  };
+
+  const handleClearRecord = async (sessionId: string) => {
+    setSessionError(null);
+    setSessionBusyId(`del:${sessionId}`);
+    try {
+      await onDeleteSessionRecord(sessionId);
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : 'Could not remove session record.');
+    } finally {
+      setSessionBusyId(null);
+    }
   };
 
   const handleLink = async (providerKey: 'google' | 'github', label: string) => {
@@ -982,13 +1043,152 @@ export function AccountSettingsModal({
             </div>
           </div>
 
+          {/* Active & Bound Login Sessions */}
+          <div className="space-y-3 pt-1">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <MonitorSmartphone className="h-4 w-4 text-sky-400" />
+                  <h3 className="text-sm font-semibold text-white">Active sessions</h3>
+                </div>
+                <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                  Each sign-in creates a unique session bound to your browser user-agent, timezone, and language. Changing any bound attribute flags and signs out that session.
+                </p>
+              </div>
+              {otherActiveCount > 0 && (
+                <button
+                  type="button"
+                  disabled={sessionBusyId !== null}
+                  onClick={() => void handleRevokeOthers()}
+                  className="rounded-lg border border-slate-700 px-2.5 min-h-[36px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-200 hover:text-red-300 hover:border-red-500/40 whitespace-nowrap shrink-0 disabled:opacity-50 transition-colors"
+                >
+                  {sessionBusyId === '__others__' ? 'Revoking…' : `Revoke others (${otherActiveCount})`}
+                </button>
+              )}
+            </div>
+
+            {sessionError && (
+              <div role="alert" className="rounded-xl bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-300">
+                {sessionError}
+              </div>
+            )}
+
+            <div className="rounded-xl bg-[#08101e] border border-slate-800 divide-y divide-slate-800/80 overflow-hidden">
+              {loadingSessions ? (
+                <div className="px-4 py-4 text-xs text-slate-400">Loading active sessions…</div>
+              ) : activeSessions.length === 0 ? (
+                <div className="px-4 py-4 text-xs text-slate-400">No active sessions recorded.</div>
+              ) : (
+                activeSessions.map((sess) => {
+                  const isCurrent = sess.sessionId === currentSessionId;
+                  const lastSeenMs = sess.lastSeenAt ? sess.lastSeenAt.toMillis() : null;
+                  const isBusy = sessionBusyId === sess.sessionId;
+                  return (
+                    <div key={sess.id} className="p-3.5 flex flex-col min-[800px]:flex-row min-[800px]:items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1.5 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold text-white">
+                            {sess.deviceLabel}
+                          </span>
+                          {isCurrent && (
+                            <span className="text-[11px] font-medium text-emerald-400">
+                              This device
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+                          <span className="font-mono text-slate-300" title={sess.sessionId}>
+                            {formatShortSessionId(sess.sessionId)}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Globe className="h-3 w-3 text-slate-500" />
+                            {sess.timezone} · {sess.language}
+                          </span>
+                          <span>{formatRelativeSessionTime(lastSeenMs)}</span>
+                        </div>
+                        <div
+                          className="text-[11px] text-slate-500 truncate max-w-full"
+                          title={sess.userAgent}
+                        >
+                          {sess.userAgent}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={sessionBusyId !== null}
+                        onClick={() => void handleRevokeOne(sess.sessionId)}
+                        className="self-start min-[800px]:self-center inline-flex items-center justify-center rounded-lg border border-slate-700 px-3 min-h-[38px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-200 hover:text-red-300 hover:border-red-500/40 disabled:opacity-50 whitespace-nowrap shrink-0 active:scale-95 transition-all"
+                      >
+                        {isBusy ? 'Revoking…' : isCurrent ? 'Sign out' : 'Revoke'}
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {inactiveSessions.length > 0 && (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSessionHistory((prev) => !prev)}
+                  className="text-xs font-medium text-slate-400 hover:text-slate-200 transition-colors"
+                >
+                  {showSessionHistory ? 'Hide' : 'Show'} revoked & flagged sessions ({inactiveSessions.length})
+                </button>
+                {showSessionHistory && (
+                  <div className="rounded-xl bg-[#08101e] border border-slate-800/80 divide-y divide-slate-800/70">
+                    {inactiveSessions.map((sess) => {
+                      const isFlagged = sess.status === 'flagged';
+                      const isBusy = sessionBusyId === `del:${sess.sessionId}`;
+                      return (
+                        <div key={sess.id} className="px-3.5 py-3 flex items-start justify-between gap-3">
+                          <div className="min-w-0 space-y-1 flex-1">
+                            <div className="flex flex-wrap items-center gap-2 text-xs">
+                              {isFlagged ? (
+                                <span className="inline-flex items-center gap-1 font-medium text-amber-300">
+                                  <AlertTriangle className="h-3.5 w-3.5" />
+                                  Flagged
+                                </span>
+                              ) : (
+                                <span className="font-medium text-slate-400">Revoked</span>
+                              )}
+                              <span className="text-slate-300 truncate">{sess.deviceLabel}</span>
+                              <span className="font-mono text-[11px] text-slate-500">
+                                {formatShortSessionId(sess.sessionId)}
+                              </span>
+                            </div>
+                            {sess.flagReason && (
+                              <div className="text-[11px] text-slate-400">{sess.flagReason}</div>
+                            )}
+                            <div className="text-[11px] text-slate-500">
+                              {sess.timezone} · {sess.language}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={sessionBusyId !== null}
+                            onClick={() => void handleClearRecord(sess.sessionId)}
+                            className="rounded-lg border border-slate-800 px-2.5 min-h-[34px] min-[800px]:min-h-0 min-[800px]:py-1 text-[11px] text-slate-400 hover:text-white hover:bg-slate-800 shrink-0 disabled:opacity-50"
+                          >
+                            {isBusy ? 'Removing…' : 'Clear'}
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           {/* Delete Account Danger Zone */}
           <div className="rounded-xl border border-red-500/25 bg-red-500/5 p-4 space-y-3">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <h3 className="text-sm font-semibold text-red-300">Delete account</h3>
                 <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
-                  Immediately and permanently deletes your secfactor account, profile, secondary protection, and all synced 2FA tokens and passwords.
+                  Immediately and permanently deletes your secfactor account, profile, secondary protection, sessions, and all synced 2FA tokens and passwords.
                 </p>
               </div>
               {!deleteStepOpen && (
