@@ -1,8 +1,9 @@
 import QRCode from 'qrcode';
-import { Check, Copy, Eye, EyeOff, X } from 'lucide-react';
+import { Check, Copy, Eye, EyeOff, Maximize2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import type { TotpAccount } from '../types';
 import { buildOtpAuthUri, formatSecretGrouped } from '../lib/totp';
+import { QrFullscreenOverlay } from './QrFullscreenOverlay';
 
 interface QrExportModalProps {
   account: TotpAccount | null;
@@ -13,6 +14,7 @@ export function QrExportModal({ account, onClose }: QrExportModalProps) {
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [showSecret, setShowSecret] = useState(false);
   const [copiedField, setCopiedField] = useState<'secret' | 'uri' | null>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const otpAuthUri = useMemo(() => {
     if (!account) return '';
@@ -30,15 +32,16 @@ export function QrExportModal({ account, onClose }: QrExportModalProps) {
     if (!account || !otpAuthUri) {
       setQrDataUrl('');
       setShowSecret(false);
+      setIsFullscreen(false);
       return;
     }
     let active = true;
     QRCode.toDataURL(otpAuthUri, {
-      width: 240,
+      width: 560,
       margin: 2,
       color: {
         dark: '#08101e',
-        light: '#f8fafc',
+        light: '#ffffff',
       },
     })
       .then((url) => {
@@ -99,7 +102,14 @@ export function QrExportModal({ account, onClose }: QrExportModalProps) {
 
         <div className="p-5 min-[800px]:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] min-[800px]:pb-6 space-y-5 overflow-y-auto touch-scroll">
           <div className="flex flex-col items-center">
-            <div className="rounded-2xl bg-slate-50 p-3 shadow-inner">
+            <button
+              type="button"
+              disabled={!qrDataUrl}
+              onClick={() => setIsFullscreen(true)}
+              aria-label={`Open QR code for ${account.issuer} full screen`}
+              title="Open full screen"
+              className="group relative rounded-2xl bg-white p-3 shadow-inner cursor-zoom-in disabled:cursor-default active:scale-[0.98] transition-transform"
+            >
               {qrDataUrl ? (
                 <img
                   src={qrDataUrl}
@@ -111,8 +121,18 @@ export function QrExportModal({ account, onClose }: QrExportModalProps) {
                   Generating QR…
                 </div>
               )}
-            </div>
-            <p className="mt-3 text-xs text-slate-400 text-center">
+            </button>
+            {qrDataUrl && (
+              <button
+                type="button"
+                onClick={() => setIsFullscreen(true)}
+                className="mt-3 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3.5 min-h-[38px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-200 hover:text-white hover:bg-slate-700/80 active:scale-95 transition-all"
+              >
+                <Maximize2 className="h-3.5 w-3.5" />
+                <span>Full screen</span>
+              </button>
+            )}
+            <p className="mt-2.5 text-xs text-slate-400 text-center">
               Scan with any authenticator app to transfer this account. Keep this code private.
             </p>
           </div>
@@ -173,6 +193,14 @@ export function QrExportModal({ account, onClose }: QrExportModalProps) {
           </div>
         </div>
       </div>
+      <QrFullscreenOverlay
+        open={isFullscreen}
+        dataUrl={qrDataUrl}
+        title={account.issuer}
+        subtitle={`${account.accountName} · ${account.algorithm} · ${account.digits} digits · ${account.period}s`}
+        caption="Scan with any authenticator app to transfer this account. Keep this code private."
+        onClose={() => setIsFullscreen(false)}
+      />
     </div>
   );
 }

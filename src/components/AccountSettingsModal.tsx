@@ -13,6 +13,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  Maximize2,
   MonitorSmartphone,
   Shield,
   ShieldCheck,
@@ -21,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { QrFullscreenOverlay } from './QrFullscreenOverlay';
 import { auth, githubProvider, googleProvider } from '../lib/firebase';
 import {
   SECONDARY_PIN_MAX,
@@ -147,6 +149,7 @@ export function AccountSettingsModal({
   // Secondary 2FA TOTP state
   const [pendingTotpSecret, setPendingTotpSecret] = useState('');
   const [pendingTotpQrUrl, setPendingTotpQrUrl] = useState('');
+  const [totpQrFullscreen, setTotpQrFullscreen] = useState(false);
   const [totpVerifyCode, setTotpVerifyCode] = useState('');
   const [totpDisableOpen, setTotpDisableOpen] = useState(false);
   const [totpDisableCode, setTotpDisableCode] = useState('');
@@ -183,7 +186,7 @@ export function AccountSettingsModal({
       period: 30,
     });
     QRCode.toDataURL(uri, {
-      width: 220,
+      width: 560,
       margin: 2,
       color: { dark: '#08101e', light: '#ffffff' },
     })
@@ -229,6 +232,7 @@ export function AccountSettingsModal({
     setPinNotice(null);
     setPendingTotpSecret('');
     setPendingTotpQrUrl('');
+    setTotpQrFullscreen(false);
     setTotpVerifyCode('');
     setTotpDisableOpen(false);
     setTotpDisableCode('');
@@ -1107,7 +1111,14 @@ export function AccountSettingsModal({
                     1. Scan this QR code (or copy the key) into your authenticator app:
                   </p>
                   <div className="flex flex-col min-[800px]:flex-row items-center gap-4">
-                    <div className="rounded-xl bg-white p-2.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={!pendingTotpQrUrl}
+                      onClick={() => setTotpQrFullscreen(true)}
+                      aria-label="Open secondary 2FA QR code full screen"
+                      title="Open full screen"
+                      className="rounded-xl bg-white p-2.5 shrink-0 cursor-zoom-in disabled:cursor-default active:scale-[0.98] transition-transform"
+                    >
                       {pendingTotpQrUrl ? (
                         <img
                           src={pendingTotpQrUrl}
@@ -1119,29 +1130,41 @@ export function AccountSettingsModal({
                           Generating…
                         </div>
                       )}
-                    </div>
+                    </button>
                     <div className="w-full space-y-2 min-w-0">
                       <div className="text-[11px] text-slate-400">Manual setup key (30s · 6 digits):</div>
                       <div className="rounded-lg bg-[#0e192d] border border-slate-700 px-3 py-2 font-mono text-xs text-cyan-200 break-all leading-relaxed">
                         {formatSecretGrouped(pendingTotpSecret)}
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyTotpSecret()}
-                        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 min-h-[38px] text-xs font-medium text-slate-200 hover:bg-slate-800 active:scale-95 transition-all"
-                      >
-                        {totpCopiedSecret ? (
-                          <>
-                            <Check className="h-3.5 w-3.5 text-emerald-400" />
-                            Copied key
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="h-3.5 w-3.5" />
-                            Copy key
-                          </>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyTotpSecret()}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 min-h-[38px] text-xs font-medium text-slate-200 hover:bg-slate-800 active:scale-95 transition-all"
+                        >
+                          {totpCopiedSecret ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-400" />
+                              Copied key
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" />
+                              Copy key
+                            </>
+                          )}
+                        </button>
+                        {pendingTotpQrUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setTotpQrFullscreen(true)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 min-h-[38px] text-xs font-medium text-slate-200 hover:bg-slate-800 active:scale-95 transition-all"
+                          >
+                            <Maximize2 className="h-3.5 w-3.5" />
+                            Full screen
+                          </button>
                         )}
-                      </button>
+                      </div>
                     </div>
                   </div>
 
@@ -1578,6 +1601,14 @@ export function AccountSettingsModal({
           </div>
         </div>
       </div>
+      <QrFullscreenOverlay
+        open={totpQrFullscreen && Boolean(pendingTotpQrUrl)}
+        dataUrl={pendingTotpQrUrl}
+        title="secfactor — Secondary 2FA"
+        subtitle={`${user.email || user.displayName || user.uid} · 6 digits · 30s`}
+        caption="Scan this QR code with your authenticator app, then close this view and enter the 6-digit code to activate."
+        onClose={() => setTotpQrFullscreen(false)}
+      />
     </div>
   );
 }
