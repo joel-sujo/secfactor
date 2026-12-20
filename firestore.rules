@@ -20,7 +20,16 @@ service cloud.firestore {
     }
 
     function isVerifiedUser() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (
+        request.auth.token.email_verified == true
+        || request.auth.token.firebase.sign_in_provider == 'github.com'
+      );
+    }
+
+    function hasValidTokenEmail(email) {
+      return ('email' in request.auth.token && request.auth.token.email is string)
+        ? email == request.auth.token.email
+        : email == '';
     }
 
     function isOwner(userId) {
@@ -39,8 +48,7 @@ service cloud.firestore {
         && data.uid.size() <= 128
         && data.uid.matches('^[a-zA-Z0-9_\\-]+$')
         && data.email is string
-        && data.email.size() >= 3
-        && data.email.size() <= 254
+        && (data.email.size() == 0 || (data.email.size() >= 3 && data.email.size() <= 254))
         && data.displayName is string
         && data.displayName.size() <= 100
         && data.photoURL is string
@@ -96,7 +104,7 @@ service cloud.firestore {
         && incoming().keys().hasAll(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
         && incoming().keys().hasOnly(['uid', 'email', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
         && isValidUserProfile(incoming(), userId)
-        && incoming().email == request.auth.token.email
+        && hasValidTokenEmail(incoming().email)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
@@ -107,7 +115,7 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().email == request.auth.token.email
+        && hasValidTokenEmail(incoming().email)
         && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'email', 'updatedAt']);
 
       allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);

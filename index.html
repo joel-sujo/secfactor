@@ -1348,9 +1348,11 @@
         getAuth,
         GithubAuthProvider,
         GoogleAuthProvider,
+        linkWithPopup,
         onAuthStateChanged,
         signInWithPopup,
         signOut,
+        unlink,
       } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-auth.js';
       import {
         collection,
@@ -1450,6 +1452,7 @@
         menu: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16"/><path d="M4 6h16"/><path d="M4 18h16"/></svg>',
         x: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
         logout: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>',
+        user: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></svg>',
         refresh: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>',
         lock: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
         upload: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>',
@@ -2221,19 +2224,22 @@
                   <button class="nav-item ${state.privacyBlur ? 'privacy-on' : ''}" id="btn-tool-privacy">
                     <span class="nav-item-left">${state.privacyBlur ? ICONS.eyeOff : ICONS.eye} ${state.privacyBlur ? 'Codes Hidden' : 'Hide Codes'}</span>
                   </button>
+                  <button class="nav-item" id="btn-tool-account">
+                    <span class="nav-item-left">${ICONS.user} Account & Logins</span>
+                  </button>
                 </div>
               </div>
 
               <div class="profile-box">
-                <div class="profile-row">
+                <button type="button" id="btn-open-account" class="profile-row" style="width:100%;text-align:left;padding:6px;border-radius:10px;transition:background-color 0.15s ease" title="Manage account and linked sign-in providers">
                   ${state.user.photoURL
                     ? `<img class="avatar" src="${escapeHtml(state.user.photoURL)}" alt="Avatar" referrerpolicy="no-referrer" id="user-avatar-img" />`
                     : `<div class="avatar-fallback">${escapeHtml(avatarInitial)}</div>`}
                   <div class="profile-meta">
-                    <div class="profile-name">${escapeHtml(state.user.displayName || 'Google Account')}</div>
-                    <div class="profile-email">${escapeHtml(state.user.email || '')}</div>
+                    <div class="profile-name">${escapeHtml(state.user.displayName || 'Account')}</div>
+                    <div class="profile-email">${escapeHtml(state.user.email || 'Manage linked logins')}</div>
                   </div>
-                </div>
+                </button>
                 <button class="btn btn-secondary" id="btn-signout" style="width:100%;font-size:12px;padding:8px 12px">
                   ${ICONS.logout}<span>Sign out</span>
                 </button>
@@ -2370,6 +2376,13 @@
           state.privacyBlur = !state.privacyBlur;
           render();
         });
+        const openAccountModal = () => {
+          state.drawerOpen = false;
+          state.modal = { type: 'accountSettings', busy: null, error: null, notice: null };
+          render();
+        };
+        document.getElementById('btn-tool-account')?.addEventListener('click', openAccountModal);
+        document.getElementById('btn-open-account')?.addEventListener('click', openAccountModal);
         document.getElementById('btn-signout')?.addEventListener('click', () => void handleSignOut());
         document.getElementById('btn-layout-grid')?.addEventListener('click', () => { state.layout = 'grid'; render(); });
         document.getElementById('btn-layout-list')?.addEventListener('click', () => { state.layout = 'list'; render(); });
@@ -2693,6 +2706,81 @@
                       <button type="button" class="btn btn-emerald" id="btn-confirm-import" ${m.busy ? 'disabled' : ''}>${m.busy ? 'Importing…' : `Import ${m.pending.length} Account${m.pending.length === 1 ? '' : 's'}`}</button>
                     ` : ''}
                   `}
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
+        if (m.type === 'accountSettings') {
+          const u = auth.currentUser || state.user;
+          const providerMap = new Map((u.providerData || []).map((p) => [p.providerId, p]));
+          const providers = [
+            { id: 'google.com', key: 'google', label: 'Google', icon: ICONS.google },
+            { id: 'github.com', key: 'github', label: 'GitHub', icon: ICONS.github },
+          ];
+          const linkedCount = providers.filter((p) => providerMap.has(p.id)).length;
+          const initial = (u.displayName || u.email || 'U').slice(0, 1).toUpperCase();
+          return `
+            <div class="modal-backdrop" id="modal-backdrop">
+              <div class="modal-panel" role="dialog" aria-modal="true">
+                <div class="modal-head">
+                  <div>
+                    <h2>Account</h2>
+                    <p>Manage your profile and linked sign-in providers.</p>
+                  </div>
+                  <button class="icon-btn" id="modal-close" aria-label="Close">${ICONS.x}</button>
+                </div>
+                <div class="modal-body">
+                  <div style="display:flex;align-items:center;gap:14px;padding-bottom:16px;border-bottom:1px solid var(--border)">
+                    ${u.photoURL
+                      ? `<img src="${escapeHtml(u.photoURL)}" alt="Avatar" referrerpolicy="no-referrer" style="width:52px;height:52px;border-radius:50%;object-fit:cover;border:1px solid var(--border-strong);flex-shrink:0" />`
+                      : `<div class="avatar-fallback" style="width:52px;height:52px;font-size:18px">${escapeHtml(initial)}</div>`}
+                    <div style="min-width:0;flex:1">
+                      <div style="font-size:15px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(u.displayName || 'Account User')}</div>
+                      <div style="font-size:12px;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(u.email || 'No public email')}</div>
+                      <div style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:11px;color:var(--text-dim)">
+                        <span class="font-mono" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px" title="${escapeHtml(u.uid)}">UID: ${escapeHtml(u.uid)}</span>
+                        <button type="button" id="btn-copy-uid" style="color:var(--sky);display:inline-flex;align-items:center" title="Copy UID">${ICONS.copy}</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  ${m.error ? `<div class="alert error" role="alert">${escapeHtml(m.error)}</div>` : ''}
+                  ${m.notice ? `<div class="alert success">${escapeHtml(m.notice)}</div>` : ''}
+
+                  <div>
+                    <div style="font-size:14px;font-weight:600;color:#fff">Sign-in methods</div>
+                    <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Link Google and GitHub to access the same synced 2FA vault with either provider.</div>
+                  </div>
+
+                  <div style="border-top:1px solid var(--border);border-bottom:1px solid var(--border)">
+                    ${providers.map((p, idx) => {
+                      const info = providerMap.get(p.id);
+                      const isLinked = Boolean(info);
+                      const canUnlink = isLinked && linkedCount > 1;
+                      const isBusy = m.busy === p.key || m.busy === p.id;
+                      return `
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;${idx > 0 ? 'border-top:1px solid var(--border)' : ''}">
+                          <div style="display:flex;align-items:center;gap:12px;min-width:0">
+                            <div style="width:40px;height:40px;border-radius:10px;background:var(--bg);border:1px solid var(--border);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:#f1f5f9">${p.icon}</div>
+                            <div style="min-width:0">
+                              <div style="font-size:14px;font-weight:600;color:#fff">${p.label}</div>
+                              <div style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${isLinked ? `Connected${info?.email ? ` · ${escapeHtml(info.email)}` : ''}` : 'Not linked'}</div>
+                            </div>
+                          </div>
+                          ${isLinked
+                            ? `<button type="button" class="btn btn-secondary" style="font-size:12px;padding:7px 12px" data-unlink-provider="${p.id}" data-provider-label="${p.label}" ${!canUnlink || m.busy ? 'disabled' : ''} title="${canUnlink ? `Unlink ${p.label}` : 'Link another provider before unlinking this one'}">${isBusy ? 'Unlinking…' : 'Unlink'}</button>`
+                            : `<button type="button" class="btn btn-primary" style="font-size:12px;padding:7px 12px" data-link-provider="${p.key}" data-provider-label="${p.label}" ${m.busy ? 'disabled' : ''}>${isBusy ? 'Linking…' : `Link ${p.label}`}</button>`}
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px">
+                    <button type="button" class="btn btn-secondary" id="btn-account-signout" style="font-size:12px;padding:8px 12px">${ICONS.logout}<span>Sign out</span></button>
+                    <button type="button" class="btn btn-ghost" id="btn-account-done" style="font-size:13px">Done</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -3033,6 +3121,79 @@
           });
         }
 
+        if (m.type === 'accountSettings') {
+          document.getElementById('btn-account-done')?.addEventListener('click', closeModal);
+          document.getElementById('btn-account-signout')?.addEventListener('click', async () => {
+            closeModal();
+            await handleSignOut();
+          });
+          document.getElementById('btn-copy-uid')?.addEventListener('click', async () => {
+            try {
+              await navigator.clipboard.writeText(auth.currentUser?.uid || state.user?.uid || '');
+              showToast('Copied UID');
+            } catch {
+              showToast('Clipboard copy blocked', 'error');
+            }
+          });
+          appEl.querySelectorAll('[data-link-provider]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const key = btn.dataset.linkProvider;
+              const label = btn.dataset.providerLabel;
+              const cur = auth.currentUser;
+              if (!cur) return;
+              m.error = null; m.notice = null; m.busy = key; render();
+              try {
+                await linkWithPopup(cur, key === 'github' ? githubProvider : googleProvider);
+                await cur.reload();
+                state.user = auth.currentUser;
+                m.notice = `${label} is now linked to your secfactor account.`;
+              } catch (err) {
+                const code = err?.code || '';
+                const projectId = auth?.app?.options?.projectId || 'unknown-project';
+                m.error =
+                  code === 'auth/credential-already-in-use'
+                    ? `That ${label} account is already linked to a different secfactor account.`
+                    : code === 'auth/provider-already-linked'
+                      ? `${label} is already linked.`
+                      : code === 'auth/popup-closed-by-user'
+                        ? 'Linking was canceled.'
+                        : code === 'auth/popup-blocked'
+                          ? 'Popup was blocked. Please allow popups and try again.'
+                          : code === 'auth/operation-not-allowed'
+                            ? `${label} sign-in is not enabled yet in Firebase project "${projectId}".`
+                            : code === 'auth/unauthorized-domain'
+                              ? `Domain "${window.location.hostname}" is not authorized in Firebase project "${projectId}".`
+                              : code === 'auth/requires-recent-login'
+                                ? 'Please sign out and sign back in before linking another provider.'
+                                : `Could not link ${label} (${code || 'error'}).`;
+              }
+              m.busy = null; render();
+            });
+          });
+          appEl.querySelectorAll('[data-unlink-provider]').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+              const providerId = btn.dataset.unlinkProvider;
+              const label = btn.dataset.providerLabel;
+              const cur = auth.currentUser;
+              if (!cur) return;
+              m.error = null; m.notice = null; m.busy = providerId; render();
+              try {
+                await unlink(cur, providerId);
+                await cur.reload();
+                state.user = auth.currentUser;
+                m.notice = `${label} was unlinked from your account.`;
+              } catch (err) {
+                const code = err?.code || '';
+                m.error =
+                  code === 'auth/requires-recent-login'
+                    ? 'Please sign out and sign back in before unlinking a provider.'
+                    : `Could not unlink ${label} (${code || 'error'}).`;
+              }
+              m.busy = null; render();
+            });
+          });
+        }
+
         if (m.type === 'delete') {
           document.getElementById('btn-cancel-del')?.addEventListener('click', closeModal);
           document.getElementById('btn-confirm-del')?.addEventListener('click', async () => {
@@ -3128,7 +3289,7 @@
         try {
           const snap = await getDoc(userRef);
           const safeEmail = (user.email || '').trim().slice(0, LIMITS.EMAIL_MAX);
-          const safeName = (user.displayName || safeEmail.split('@')[0] || 'User').trim().slice(0, LIMITS.DISPLAY_NAME_MAX);
+          const safeName = (user.displayName || (safeEmail ? safeEmail.split('@')[0] : '') || 'Account User').trim().slice(0, LIMITS.DISPLAY_NAME_MAX);
           const safePhoto = (user.photoURL || '').trim().slice(0, LIMITS.PHOTO_URL_MAX);
           if (!snap.exists()) {
             await setDoc(userRef, {

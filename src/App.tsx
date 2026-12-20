@@ -29,6 +29,7 @@ import {
   QrCode,
   Search,
   Shield,
+  UserCog,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -51,6 +52,7 @@ import {
 } from './lib/validation';
 import { AccountCard } from './components/AccountCard';
 import { AccountModal } from './components/AccountModal';
+import { AccountSettingsModal } from './components/AccountSettingsModal';
 import { BackupModal } from './components/BackupModal';
 import { BrandMark } from './components/BrandMark';
 import { DeleteModal } from './components/DeleteModal';
@@ -97,6 +99,8 @@ function SecfactorApp() {
   const [qrAccount, setQrAccount] = useState<TotpAccount | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TotpAccount | null>(null);
   const [backupOpen, setBackupOpen] = useState(false);
+  const [accountSettingsOpen, setAccountSettingsOpen] = useState(false);
+  const [, setUserRefreshTick] = useState(0);
 
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
@@ -146,7 +150,7 @@ function SecfactorApp() {
         const snap = await getDoc(userRef);
         const safeEmail = sanitizeUserField(user.email || '', FIELD_LIMITS.EMAIL_MAX);
         const safeName = sanitizeUserField(
-          user.displayName || safeEmail.split('@')[0] || 'User',
+          user.displayName || (safeEmail ? safeEmail.split('@')[0] : '') || 'Account User',
           FIELD_LIMITS.DISPLAY_NAME_MAX
         );
         const safePhoto = sanitizeUserField(user.photoURL || '', FIELD_LIMITS.PHOTO_URL_MAX);
@@ -301,6 +305,7 @@ function SecfactorApp() {
         event.key === '/' &&
         !accountModalOpen &&
         !backupOpen &&
+        !accountSettingsOpen &&
         !qrAccount &&
         !deleteTarget &&
         document.activeElement?.tagName !== 'INPUT' &&
@@ -313,7 +318,7 @@ function SecfactorApp() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [accountModalOpen, backupOpen, qrAccount, deleteTarget]);
+  }, [accountModalOpen, backupOpen, accountSettingsOpen, qrAccount, deleteTarget]);
 
   const handleSignIn = async (providerKey: 'google' | 'github') => {
     setAuthError(null);
@@ -676,13 +681,20 @@ function SecfactorApp() {
         </div>
       </div>
 
-      {/* Signed-in Google Profile */}
-      <div className="pt-4 mt-6 border-t border-slate-800/80 space-y-3">
-        <div className="flex items-center gap-3 px-1">
+      {/* Signed-in Profile / Account */}
+      <div className="pt-4 mt-6 border-t border-slate-800/80 space-y-2.5">
+        <button
+          type="button"
+          onClick={() => {
+            setAccountSettingsOpen(true);
+            setMobileMenuOpen(false);
+          }}
+          className="w-full flex items-center gap-3 rounded-xl px-2 py-2 text-left hover:bg-slate-800/50 transition-colors"
+        >
           {user.photoURL && !avatarFailed ? (
             <img
               src={user.photoURL}
-              alt={user.displayName || 'Google user avatar'}
+              alt={user.displayName || 'Account avatar'}
               referrerPolicy="no-referrer"
               onError={() => setAvatarFailed(true)}
               className="h-9 w-9 rounded-full object-cover border border-slate-700 shrink-0"
@@ -694,11 +706,14 @@ function SecfactorApp() {
           )}
           <div className="min-w-0 flex-1">
             <div className="text-sm font-medium text-white truncate">
-              {user.displayName || 'Google Account'}
+              {user.displayName || 'Account'}
             </div>
-            <div className="text-xs text-slate-400 truncate">{user.email}</div>
+            <div className="text-xs text-slate-400 truncate">
+              {user.email || 'Manage linked logins'}
+            </div>
           </div>
-        </div>
+          <UserCog className="h-4 w-4 text-slate-500 shrink-0" />
+        </button>
         <button
           type="button"
           onClick={() => void handleSignOut()}
@@ -1003,6 +1018,14 @@ function SecfactorApp() {
         account={deleteTarget}
         onCancel={() => setDeleteTarget(null)}
         onConfirm={handleDeleteConfirm}
+      />
+
+      <AccountSettingsModal
+        open={accountSettingsOpen}
+        user={auth.currentUser || user}
+        onClose={() => setAccountSettingsOpen(false)}
+        onUserUpdated={() => setUserRefreshTick((t) => t + 1)}
+        onSignOut={handleSignOut}
       />
 
       {/* Subtle Toast */}
