@@ -3,12 +3,14 @@ import QRCode from 'qrcode';
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
   Copy,
   Eye,
   EyeOff,
   Globe,
   KeyRound,
   Link2,
+  Loader2,
   Lock,
   LogOut,
   MonitorSmartphone,
@@ -18,7 +20,7 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { auth, githubProvider, googleProvider } from '../lib/firebase';
 import {
   SECONDARY_PIN_MAX,
@@ -94,10 +96,44 @@ export function AccountSettingsModal({
   const [sessionBusyId, setSessionBusyId] = useState<string | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [showSessionHistory, setShowSessionHistory] = useState(false);
+  const [heldActiveSessions, setHeldActiveSessions] = useState<
+    Record<string, { session: UserSession; index: number; phase: 'revoking' | 'exiting' }>
+  >({});
+  const [heldHistorySessions, setHeldHistorySessions] = useState<
+    Record<string, { session: UserSession; index: number; phase: 'clearing' | 'exiting' }>
+  >({});
+  const sessionTimersRef = useRef<number[]>([]);
   const [busyProvider, setBusyProvider] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [copiedUid, setCopiedUid] = useState(false);
+
+  const scheduleSessionTimer = (fn: () => void, ms: number) => {
+    const id = window.setTimeout(() => {
+      sessionTimersRef.current = sessionTimersRef.current.filter((t) => t !== id);
+      fn();
+    }, ms);
+    sessionTimersRef.current.push(id);
+    return id;
+  };
+
+  useEffect(() => {
+    return () => {
+      sessionTimersRef.current.forEach((id) => window.clearTimeout(id));
+      sessionTimersRef.current = [];
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!open) {
+      sessionTimersRef.current.forEach((id) => window.clearTimeout(id));
+      sessionTimersRef.current = [];
+      setHeldActiveSessions({});
+      setHeldHistorySessions({});
+      setSessionBusyId(null);
+      setSessionError(null);
+    }
+  }, [open]);
 
   // Secondary password state
   const [currentPin, setCurrentPin] = useState('');
@@ -208,38 +244,230 @@ export function AccountSettingsModal({
   const inactiveSessions = sessions.filter((s) => s.status !== 'active');
   const otherActiveCount = activeSessions.filter((s) => s.sessionId !== currentSessionId).length;
 
+  const isReducedMotion = () =>
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Keep held/animating active rows anchored at their original index even after
+  // Firestore latency compensation immediately moves them to inactiveSessions.
+  const displayedActiveSessions: Array<{
+    session: UserSession;
+    phase: 'idle' | 'revoking' | 'exiting';
+  }> = (() => {
+    const activeIds = new Set(activeSessions.map((s) => s.sessionId));
+    const list: Array<{ session: UserSession; phase: 'idle' | 'revoking' | 'exiting' }> =
+      activeSessions.map((session) => ({
+        session,
+        phase: heldActiveSessions[session.sessionId]?.phase ?? 'idle',
+      }));
+
+    const departed = Object.values(heldActiveSessions)
+      .filter((entry) => !activeIds.has(entry.session.sessionId))
+      .sort((a, b) => a.index - b.index);
+
+    for (const entry of departed) {
+      const insertAt = Math.min(Math.max(entry.index, 0), list.length);
+      list.splice(insertAt, 0, { session: entry.session, phase: entry.phase });
+    }
+    return list;
+  })();
+
+  // Hide sessions that are still gliding out of Active sessions so they do not
+  // appear duplicated in the history list during the collapse animation.
+  const displayedInactiveSessions: Array<{
+    session: UserSession;
+    phase: 'idle' | 'clearing' | 'exiting';
+  }> = (() => {
+    const visibleRaw = inactiveSessions.filter((s) => !(s.sessionId in heldActiveSessions));
+    const visibleIds = new Set(visibleRaw.map((s) => s.sessionId));
+    const list: Array<{ session: UserSession; phase: 'idle' | 'clearing' | 'exiting' }> =
+      visibleRaw.map((session) => ({
+        session,
+        phase: heldHistorySessions[session.sessionId]?.phase ?? 'idle',
+      }));
+
+    const departed = Object.values(heldHistorySessions)
+      .filter((entry) => !visibleIds.has(entry.session.sessionId))
+      .sort((a, b) => a.index - b.index);
+
+    for (const entry of departed) {
+      const insertAt = Math.min(Math.max(entry.index, 0), list.length);
+      list.splice(insertAt, 0, { session: entry.session, phase: entry.phase });
+    }
+    return list;
+  })();
+
   const handleRevokeOne = async (sessionId: string) => {
+    const idx = activeSessions.findIndex((s) => s.sessionId === sessionId);
+    const target = idx >= 0 ? activeSessions[idx] : undefined;
+    const isCurrent = sessionId === currentSessionId;
     setSessionError(null);
     setSessionBusyId(sessionId);
+
+    if (target) {
+      setHeldActiveSessions((prev) => ({
+        ...prev,
+        [sessionId]: { session: target, index: idx, phase: 'revoking' },
+      }));
+    }
+
     try {
+      if (isCurrent) {
+        if (!isReducedMotion()) {
+          await new Promise<void>((resolve) => scheduleSessionTimer(resolve, 200));
+        }
+        await onRevokeSession(sessionId);
+        return;
+      }
+
       await onRevokeSession(sessionId);
+      const reduced = isReducedMotion();
+      if (target && !reduced) {
+        // Brief beat so the rose highlight & "Revoked" confirmation feel deliberate
+        setHeldActiveSessions((prev) => ({
+          ...prev,
+          [sessionId]: { session: target, index: idx, phase: 'exiting' },
+        }));
+        scheduleSessionTimer(() => {
+          setHeldActiveSessions((prev) => {
+            const next = { ...prev };
+            delete next[sessionId];
+            return next;
+          });
+          setSessionBusyId((curr) => (curr === sessionId ? null : curr));
+        }, 380);
+      } else {
+        setHeldActiveSessions((prev) => {
+          const next = { ...prev };
+          delete next[sessionId];
+          return next;
+        });
+        setSessionBusyId(null);
+      }
     } catch (err) {
+      setHeldActiveSessions((prev) => {
+        const next = { ...prev };
+        delete next[sessionId];
+        return next;
+      });
       setSessionError(err instanceof Error ? err.message : 'Could not revoke session.');
-    } finally {
       setSessionBusyId(null);
     }
   };
 
   const handleRevokeOthers = async () => {
+    const others = activeSessions
+      .map((session, index) => ({ session, index }))
+      .filter(({ session }) => session.sessionId !== currentSessionId);
+    if (others.length === 0) return;
+
     setSessionError(null);
     setSessionBusyId('__others__');
+    setHeldActiveSessions((prev) => {
+      const next = { ...prev };
+      others.forEach(({ session, index }) => {
+        next[session.sessionId] = { session, index, phase: 'revoking' };
+      });
+      return next;
+    });
+
     try {
       await onRevokeOtherSessions();
+      const reduced = isReducedMotion();
+      if (reduced) {
+        setHeldActiveSessions((prev) => {
+          const next = { ...prev };
+          others.forEach(({ session }) => {
+            delete next[session.sessionId];
+          });
+          return next;
+        });
+        setSessionBusyId(null);
+        return;
+      }
+
+      // Cascade-collapse revoked rows smoothly with a light stagger
+      const maxStagger = 270;
+      const step = others.length > 1 ? Math.min(50, maxStagger / (others.length - 1)) : 0;
+      others.forEach(({ session, index }, order) => {
+        const startDelay = Math.round(order * step);
+        scheduleSessionTimer(() => {
+          setHeldActiveSessions((prev) => ({
+            ...prev,
+            [session.sessionId]: { session, index, phase: 'exiting' },
+          }));
+        }, startDelay);
+        scheduleSessionTimer(() => {
+          setHeldActiveSessions((prev) => {
+            const next = { ...prev };
+            delete next[session.sessionId];
+            return next;
+          });
+        }, startDelay + 380);
+      });
+
+      const totalDone = Math.round((others.length - 1) * step) + 390;
+      scheduleSessionTimer(() => {
+        setSessionBusyId((curr) => (curr === '__others__' ? null : curr));
+      }, totalDone);
     } catch (err) {
+      setHeldActiveSessions((prev) => {
+        const next = { ...prev };
+        others.forEach(({ session }) => {
+          delete next[session.sessionId];
+        });
+        return next;
+      });
       setSessionError(err instanceof Error ? err.message : 'Could not revoke other sessions.');
-    } finally {
       setSessionBusyId(null);
     }
   };
 
   const handleClearRecord = async (sessionId: string) => {
+    const visibleRaw = inactiveSessions.filter((s) => !(s.sessionId in heldActiveSessions));
+    const idx = visibleRaw.findIndex((s) => s.sessionId === sessionId);
+    const target = idx >= 0 ? visibleRaw[idx] : undefined;
+
     setSessionError(null);
     setSessionBusyId(`del:${sessionId}`);
+    if (target) {
+      setHeldHistorySessions((prev) => ({
+        ...prev,
+        [sessionId]: { session: target, index: idx, phase: 'clearing' },
+      }));
+    }
+
     try {
       await onDeleteSessionRecord(sessionId);
+      const reduced = isReducedMotion();
+      if (target && !reduced) {
+        setHeldHistorySessions((prev) => ({
+          ...prev,
+          [sessionId]: { session: target, index: idx, phase: 'exiting' },
+        }));
+        scheduleSessionTimer(() => {
+          setHeldHistorySessions((prev) => {
+            const next = { ...prev };
+            delete next[sessionId];
+            return next;
+          });
+          setSessionBusyId((curr) => (curr === `del:${sessionId}` ? null : curr));
+        }, 360);
+      } else {
+        setHeldHistorySessions((prev) => {
+          const next = { ...prev };
+          delete next[sessionId];
+          return next;
+        });
+        setSessionBusyId(null);
+      }
     } catch (err) {
+      setHeldHistorySessions((prev) => {
+        const next = { ...prev };
+        delete next[sessionId];
+        return next;
+      });
       setSessionError(err instanceof Error ? err.message : 'Could not remove session record.');
-    } finally {
       setSessionBusyId(null);
     }
   };
@@ -1073,111 +1301,187 @@ export function AccountSettingsModal({
               </div>
             )}
 
-            <div className="rounded-xl bg-[#08101e] border border-slate-800 divide-y divide-slate-800/80 overflow-hidden">
+            <div className="rounded-xl bg-[#08101e] border border-slate-800 overflow-hidden transition-colors">
               {loadingSessions ? (
                 <div className="px-4 py-4 text-xs text-slate-400">Loading active sessions…</div>
-              ) : activeSessions.length === 0 ? (
-                <div className="px-4 py-4 text-xs text-slate-400">No active sessions recorded.</div>
+              ) : displayedActiveSessions.length === 0 ? (
+                <div className="px-4 py-4 text-xs text-slate-400 session-row-enter">
+                  No active sessions recorded.
+                </div>
               ) : (
-                activeSessions.map((sess) => {
+                displayedActiveSessions.map(({ session: sess, phase }, idx) => {
                   const isCurrent = sess.sessionId === currentSessionId;
                   const lastSeenMs = sess.lastSeenAt ? sess.lastSeenAt.toMillis() : null;
-                  const isBusy = sessionBusyId === sess.sessionId;
+                  const isRevoking = phase === 'revoking';
+                  const isExiting = phase === 'exiting';
                   return (
-                    <div key={sess.id} className="p-3.5 flex flex-col min-[800px]:flex-row min-[800px]:items-start justify-between gap-3">
-                      <div className="min-w-0 space-y-1.5 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="text-sm font-semibold text-white">
-                            {sess.deviceLabel}
-                          </span>
-                          {isCurrent && (
-                            <span className="text-[11px] font-medium text-emerald-400">
-                              This device
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
-                          <span className="font-mono text-slate-300" title={sess.sessionId}>
-                            {formatShortSessionId(sess.sessionId)}
-                          </span>
-                          <span className="inline-flex items-center gap-1">
-                            <Globe className="h-3 w-3 text-slate-500" />
-                            {sess.timezone} · {sess.language}
-                          </span>
-                          <span>{formatRelativeSessionTime(lastSeenMs)}</span>
-                        </div>
+                    <div
+                      key={sess.id}
+                      data-state={phase === 'idle' ? undefined : phase}
+                      className="session-row-shell"
+                    >
+                      <div className="session-row-inner">
                         <div
-                          className="text-[11px] text-slate-500 truncate max-w-full"
-                          title={sess.userAgent}
+                          className={`session-row-content p-3.5 flex flex-col min-[800px]:flex-row min-[800px]:items-start justify-between gap-3 transition-colors duration-200 ${
+                            idx > 0 ? 'border-t border-slate-800/80' : ''
+                          }`}
                         >
-                          {sess.userAgent}
+                          <div className="min-w-0 space-y-1.5 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-semibold text-white">
+                                {sess.deviceLabel}
+                              </span>
+                              {isCurrent && (
+                                <span className="text-[11px] font-medium text-emerald-400">
+                                  This device
+                                </span>
+                              )}
+                              {isExiting && (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-red-300 session-row-enter">
+                                  <Check className="h-3 w-3" />
+                                  Revoked
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-400">
+                              <span className="font-mono text-slate-300" title={sess.sessionId}>
+                                {formatShortSessionId(sess.sessionId)}
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <Globe className="h-3 w-3 text-slate-500" />
+                                {sess.timezone} · {sess.language}
+                              </span>
+                              <span>{formatRelativeSessionTime(lastSeenMs)}</span>
+                            </div>
+                            <div
+                              className="text-[11px] text-slate-500 truncate max-w-full"
+                              title={sess.userAgent}
+                            >
+                              {sess.userAgent}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={sessionBusyId !== null || phase !== 'idle'}
+                            onClick={() => void handleRevokeOne(sess.sessionId)}
+                            className={`self-start min-[800px]:self-center inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 min-h-[38px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium whitespace-nowrap shrink-0 active:scale-95 transition-all duration-200 ${
+                              isExiting
+                                ? 'border-red-500/40 bg-red-500/15 text-red-200'
+                                : isRevoking
+                                  ? 'border-red-500/35 bg-red-500/10 text-red-200 opacity-90'
+                                  : 'border-slate-700 text-slate-200 hover:text-red-300 hover:border-red-500/40 disabled:opacity-50'
+                            }`}
+                          >
+                            {isRevoking ? (
+                              <>
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                {isCurrent ? 'Signing out…' : 'Revoking…'}
+                              </>
+                            ) : isExiting ? (
+                              <>
+                                <Check className="h-3.5 w-3.5" />
+                                Revoked
+                              </>
+                            ) : isCurrent ? (
+                              'Sign out'
+                            ) : (
+                              'Revoke'
+                            )}
+                          </button>
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        disabled={sessionBusyId !== null}
-                        onClick={() => void handleRevokeOne(sess.sessionId)}
-                        className="self-start min-[800px]:self-center inline-flex items-center justify-center rounded-lg border border-slate-700 px-3 min-h-[38px] min-[800px]:min-h-0 min-[800px]:py-1.5 text-xs font-medium text-slate-200 hover:text-red-300 hover:border-red-500/40 disabled:opacity-50 whitespace-nowrap shrink-0 active:scale-95 transition-all"
-                      >
-                        {isBusy ? 'Revoking…' : isCurrent ? 'Sign out' : 'Revoke'}
-                      </button>
                     </div>
                   );
                 })
               )}
             </div>
 
-            {inactiveSessions.length > 0 && (
+            {displayedInactiveSessions.length > 0 && (
               <div className="space-y-2">
                 <button
                   type="button"
                   onClick={() => setShowSessionHistory((prev) => !prev)}
-                  className="text-xs font-medium text-slate-400 hover:text-slate-200 transition-colors"
+                  aria-expanded={showSessionHistory}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-400 hover:text-slate-200 transition-colors"
                 >
-                  {showSessionHistory ? 'Hide' : 'Show'} revoked & flagged sessions ({inactiveSessions.length})
+                  <ChevronDown
+                    data-open={showSessionHistory ? 'true' : 'false'}
+                    className="h-3.5 w-3.5 session-chevron"
+                  />
+                  <span>
+                    {showSessionHistory ? 'Hide' : 'Show'} revoked & flagged sessions (
+                    {displayedInactiveSessions.length})
+                  </span>
                 </button>
-                {showSessionHistory && (
-                  <div className="rounded-xl bg-[#08101e] border border-slate-800/80 divide-y divide-slate-800/70">
-                    {inactiveSessions.map((sess) => {
-                      const isFlagged = sess.status === 'flagged';
-                      const isBusy = sessionBusyId === `del:${sess.sessionId}`;
-                      return (
-                        <div key={sess.id} className="px-3.5 py-3 flex items-start justify-between gap-3">
-                          <div className="min-w-0 space-y-1 flex-1">
-                            <div className="flex flex-wrap items-center gap-2 text-xs">
-                              {isFlagged ? (
-                                <span className="inline-flex items-center gap-1 font-medium text-amber-300">
-                                  <AlertTriangle className="h-3.5 w-3.5" />
-                                  Flagged
-                                </span>
-                              ) : (
-                                <span className="font-medium text-slate-400">Revoked</span>
-                              )}
-                              <span className="text-slate-300 truncate">{sess.deviceLabel}</span>
-                              <span className="font-mono text-[11px] text-slate-500">
-                                {formatShortSessionId(sess.sessionId)}
-                              </span>
-                            </div>
-                            {sess.flagReason && (
-                              <div className="text-[11px] text-slate-400">{sess.flagReason}</div>
-                            )}
-                            <div className="text-[11px] text-slate-500">
-                              {sess.timezone} · {sess.language}
+                <div
+                  className="session-history-shell"
+                  data-open={showSessionHistory ? 'true' : 'false'}
+                  aria-hidden={!showSessionHistory}
+                >
+                  <div className="overflow-hidden min-h-0">
+                    <div className="rounded-xl bg-[#08101e] border border-slate-800/80 overflow-hidden">
+                      {displayedInactiveSessions.map(({ session: sess, phase }, idx) => {
+                        const isFlagged = sess.status === 'flagged';
+                        const isClearing = phase === 'clearing';
+                        const isExiting = phase === 'exiting';
+                        return (
+                          <div
+                            key={sess.id}
+                            data-state={isExiting ? 'exiting-neutral' : isClearing ? 'revoking' : undefined}
+                            className="session-row-shell session-row-enter"
+                          >
+                            <div className="session-row-inner">
+                              <div
+                                className={`session-row-content px-3.5 py-3 flex items-start justify-between gap-3 transition-colors duration-200 ${
+                                  idx > 0 ? 'border-t border-slate-800/70' : ''
+                                }`}
+                              >
+                                <div className="min-w-0 space-y-1 flex-1">
+                                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                                    {isFlagged ? (
+                                      <span className="inline-flex items-center gap-1 font-medium text-amber-300">
+                                        <AlertTriangle className="h-3.5 w-3.5" />
+                                        Flagged
+                                      </span>
+                                    ) : (
+                                      <span className="font-medium text-slate-400">Revoked</span>
+                                    )}
+                                    <span className="text-slate-300 truncate">{sess.deviceLabel}</span>
+                                    <span className="font-mono text-[11px] text-slate-500">
+                                      {formatShortSessionId(sess.sessionId)}
+                                    </span>
+                                  </div>
+                                  {sess.flagReason && (
+                                    <div className="text-[11px] text-slate-400">{sess.flagReason}</div>
+                                  )}
+                                  <div className="text-[11px] text-slate-500">
+                                    {sess.timezone} · {sess.language}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={sessionBusyId !== null || phase !== 'idle'}
+                                  tabIndex={showSessionHistory ? 0 : -1}
+                                  onClick={() => void handleClearRecord(sess.sessionId)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-slate-800 px-2.5 min-h-[34px] min-[800px]:min-h-0 min-[800px]:py-1 text-[11px] text-slate-400 hover:text-white hover:bg-slate-800 shrink-0 disabled:opacity-50 transition-colors"
+                                >
+                                  {isClearing ? (
+                                    <>
+                                      <Loader2 className="h-3 w-3 animate-spin" />
+                                      Removing…
+                                    </>
+                                  ) : (
+                                    'Clear'
+                                  )}
+                                </button>
+                              </div>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            disabled={sessionBusyId !== null}
-                            onClick={() => void handleClearRecord(sess.sessionId)}
-                            className="rounded-lg border border-slate-800 px-2.5 min-h-[34px] min-[800px]:min-h-0 min-[800px]:py-1 text-[11px] text-slate-400 hover:text-white hover:bg-slate-800 shrink-0 disabled:opacity-50"
-                          >
-                            {isBusy ? 'Removing…' : 'Clear'}
-                          </button>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
-                )}
+                </div>
               </div>
             )}
           </div>

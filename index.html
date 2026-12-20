@@ -1355,6 +1355,95 @@
         from { opacity: 0; }
         to { opacity: 1; }
       }
+      @keyframes sessionRowEnter {
+        from { opacity: 0; transform: translateY(-4px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes sessionSpin {
+        to { transform: rotate(360deg); }
+      }
+      .session-spinner {
+        width: 12px;
+        height: 12px;
+        border: 1.75px solid currentColor;
+        border-right-color: transparent;
+        border-radius: 50%;
+        display: inline-block;
+        animation: sessionSpin 0.65s linear infinite;
+        flex-shrink: 0;
+      }
+      .session-row-enter {
+        animation: sessionRowEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      .session-row-shell {
+        display: grid;
+        grid-template-rows: 1fr;
+        opacity: 1;
+        transform: translate3d(0, 0, 0) scale(1);
+        transition:
+          grid-template-rows 360ms cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 250ms cubic-bezier(0.22, 1, 0.36, 1),
+          transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+          background-color 220ms ease;
+        will-change: grid-template-rows, opacity, transform;
+      }
+      .session-row-shell[data-state='revoking'] {
+        opacity: 0.7;
+        background-color: rgba(239, 68, 68, 0.06);
+      }
+      .session-row-shell[data-state='exiting'] {
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transform: translate3d(-12px, 0, 0) scale(0.985);
+        background-color: rgba(239, 68, 68, 0.08);
+        pointer-events: none;
+      }
+      .session-row-shell[data-state='exiting-neutral'] {
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transform: translate3d(-10px, 0, 0) scale(0.985);
+        pointer-events: none;
+      }
+      .session-row-inner {
+        overflow: hidden;
+        min-height: 0;
+      }
+      .session-row-content {
+        transition: border-color 220ms ease;
+      }
+      .session-row-shell[data-state='exiting'] .session-row-content,
+      .session-row-shell[data-state='exiting-neutral'] .session-row-content {
+        border-top-color: transparent !important;
+      }
+      .session-btn-revoking {
+        border-color: rgba(239, 68, 68, 0.38) !important;
+        background: rgba(239, 68, 68, 0.12) !important;
+        color: #fecaca !important;
+      }
+      .session-history-shell {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transform: translateY(-4px);
+        transition:
+          grid-template-rows 320ms cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 240ms ease,
+          transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+        pointer-events: none;
+      }
+      .session-history-shell[data-open='true'] {
+        grid-template-rows: 1fr;
+        opacity: 1;
+        transform: translateY(0);
+        pointer-events: auto;
+      }
+      .session-chevron {
+        display: inline-flex;
+        transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .session-chevron[data-open='true'] {
+        transform: rotate(180deg);
+      }
       .section-switch {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -3826,25 +3915,30 @@
                       ${(() => {
                         const activeList = (state.sessions || []).filter((s) => s.status === 'active');
                         if (state.loadingSessions) return `<div style="padding:14px;font-size:12px;color:var(--text-muted)">Loading active sessions…</div>`;
-                        if (!activeList.length) return `<div style="padding:14px;font-size:12px;color:var(--text-muted)">No active sessions recorded.</div>`;
+                        if (!activeList.length) return `<div class="session-row-enter" style="padding:14px;font-size:12px;color:var(--text-muted)">No active sessions recorded.</div>`;
                         return activeList.map((sess, i) => {
                           const isCur = sess.sessionId === state.currentSessionId;
                           const lastMs = sess.lastSeenAt?.toMillis ? sess.lastSeenAt.toMillis() : null;
                           return `
-                            <div style="padding:12px 14px;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px;${i > 0 ? 'border-top:1px solid var(--border)' : ''}">
-                              <div style="min-width:0;flex:1 1 200px;display:flex;flex-direction:column;gap:4px">
-                                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-                                  <span style="font-size:13.5px;font-weight:600;color:#fff">${escapeHtml(sess.deviceLabel)}</span>
-                                  ${isCur ? `<span style="font-size:11px;font-weight:500;color:var(--emerald)">This device</span>` : ''}
+                            <div class="session-row-shell" data-session-row="${escapeHtml(sess.sessionId)}" data-is-current="${isCur ? '1' : '0'}">
+                              <div class="session-row-inner">
+                                <div class="session-row-content" style="padding:12px 14px;display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:10px;${i > 0 ? 'border-top:1px solid var(--border)' : ''}">
+                                  <div style="min-width:0;flex:1 1 200px;display:flex;flex-direction:column;gap:4px">
+                                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+                                      <span style="font-size:13.5px;font-weight:600;color:#fff">${escapeHtml(sess.deviceLabel)}</span>
+                                      ${isCur ? `<span style="font-size:11px;font-weight:500;color:var(--emerald)">This device</span>` : ''}
+                                      <span data-revoked-label="${escapeHtml(sess.sessionId)}" style="display:none;font-size:11px;font-weight:500;color:#fca5a5">Revoked</span>
+                                    </div>
+                                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:11px;color:var(--text-muted)">
+                                      <span class="font-mono" style="color:#cbd5e1" title="${escapeHtml(sess.sessionId)}">${escapeHtml(formatShortSessionId(sess.sessionId))}</span>
+                                      <span>${escapeHtml(sess.timezone)} · ${escapeHtml(sess.language)}</span>
+                                      <span>${escapeHtml(formatRelativeTime(lastMs))}</span>
+                                    </div>
+                                    <div style="font-size:11px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%" title="${escapeHtml(sess.userAgent)}">${escapeHtml(sess.userAgent)}</div>
+                                  </div>
+                                  <button type="button" class="btn btn-secondary" data-revoke-session="${escapeHtml(sess.sessionId)}" style="font-size:12px;padding:7px 12px;flex-shrink:0;display:inline-flex;align-items:center;gap:6px;transition:all 200ms ease" ${m.sessionBusy ? 'disabled' : ''}>${m.sessionBusy === sess.sessionId ? `<span class="session-spinner"></span><span>${isCur ? 'Signing out…' : 'Revoking…'}</span>` : (isCur ? 'Sign out' : 'Revoke')}</button>
                                 </div>
-                                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:11px;color:var(--text-muted)">
-                                  <span class="font-mono" style="color:#cbd5e1" title="${escapeHtml(sess.sessionId)}">${escapeHtml(formatShortSessionId(sess.sessionId))}</span>
-                                  <span>${escapeHtml(sess.timezone)} · ${escapeHtml(sess.language)}</span>
-                                  <span>${escapeHtml(formatRelativeTime(lastMs))}</span>
-                                </div>
-                                <div style="font-size:11px;color:var(--text-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%" title="${escapeHtml(sess.userAgent)}">${escapeHtml(sess.userAgent)}</div>
                               </div>
-                              <button type="button" class="btn btn-secondary" data-revoke-session="${escapeHtml(sess.sessionId)}" style="font-size:12px;padding:7px 12px;flex-shrink:0" ${m.sessionBusy ? 'disabled' : ''}>${m.sessionBusy === sess.sessionId ? 'Revoking…' : (isCur ? 'Sign out' : 'Revoke')}</button>
                             </div>
                           `;
                         }).join('');
@@ -3855,25 +3949,34 @@
                       if (!inactiveList.length) return '';
                       return `
                         <div style="display:flex;flex-direction:column;gap:8px">
-                          <button type="button" id="btn-toggle-session-history" style="align-self:flex-start;font-size:12px;font-weight:500;color:var(--text-muted)">${m.showSessionHistory ? 'Hide' : 'Show'} revoked &amp; flagged sessions (${inactiveList.length})</button>
-                          ${m.showSessionHistory ? `
-                            <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden">
-                              ${inactiveList.map((sess, i) => `
-                                <div style="padding:10px 14px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;${i > 0 ? 'border-top:1px solid var(--border)' : ''}">
-                                  <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:3px">
-                                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px">
-                                      <span style="font-weight:600;color:${sess.status === 'flagged' ? '#fcd34d' : 'var(--text-muted)'}">${sess.status === 'flagged' ? 'Flagged' : 'Revoked'}</span>
-                                      <span style="color:#cbd5e1">${escapeHtml(sess.deviceLabel)}</span>
-                                      <span class="font-mono" style="font-size:11px;color:var(--text-dim)">${escapeHtml(formatShortSessionId(sess.sessionId))}</span>
+                          <button type="button" id="btn-toggle-session-history" aria-expanded="${m.showSessionHistory ? 'true' : 'false'}" style="align-self:flex-start;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:var(--text-muted)">
+                            <span class="session-chevron" data-open="${m.showSessionHistory ? 'true' : 'false'}" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span>
+                            <span id="session-history-toggle-text">${m.showSessionHistory ? 'Hide' : 'Show'} revoked &amp; flagged sessions (${inactiveList.length})</span>
+                          </button>
+                          <div class="session-history-shell" id="session-history-shell" data-open="${m.showSessionHistory ? 'true' : 'false'}" aria-hidden="${m.showSessionHistory ? 'false' : 'true'}">
+                            <div style="overflow:hidden;min-height:0">
+                              <div style="background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden">
+                                ${inactiveList.map((sess, i) => `
+                                  <div class="session-row-shell session-row-enter" data-history-row="${escapeHtml(sess.sessionId)}">
+                                    <div class="session-row-inner">
+                                      <div class="session-row-content" style="padding:10px 14px;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;${i > 0 ? 'border-top:1px solid var(--border)' : ''}">
+                                        <div style="min-width:0;flex:1;display:flex;flex-direction:column;gap:3px">
+                                          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px">
+                                            <span style="font-weight:600;color:${sess.status === 'flagged' ? '#fcd34d' : 'var(--text-muted)'}">${sess.status === 'flagged' ? 'Flagged' : 'Revoked'}</span>
+                                            <span style="color:#cbd5e1">${escapeHtml(sess.deviceLabel)}</span>
+                                            <span class="font-mono" style="font-size:11px;color:var(--text-dim)">${escapeHtml(formatShortSessionId(sess.sessionId))}</span>
+                                          </div>
+                                          ${sess.flagReason ? `<div style="font-size:11px;color:var(--text-muted)">${escapeHtml(sess.flagReason)}</div>` : ''}
+                                          <div style="font-size:11px;color:var(--text-dim)">${escapeHtml(sess.timezone)} · ${escapeHtml(sess.language)}</div>
+                                        </div>
+                                        <button type="button" class="btn btn-secondary" data-delete-session="${escapeHtml(sess.sessionId)}" tabindex="${m.showSessionHistory ? '0' : '-1'}" style="font-size:11px;padding:5px 10px;flex-shrink:0;display:inline-flex;align-items:center;gap:5px" ${m.sessionBusy ? 'disabled' : ''}>${m.sessionBusy === `del:${sess.sessionId}` ? '<span class="session-spinner"></span><span>Removing…</span>' : 'Clear'}</button>
+                                      </div>
                                     </div>
-                                    ${sess.flagReason ? `<div style="font-size:11px;color:var(--text-muted)">${escapeHtml(sess.flagReason)}</div>` : ''}
-                                    <div style="font-size:11px;color:var(--text-dim)">${escapeHtml(sess.timezone)} · ${escapeHtml(sess.language)}</div>
                                   </div>
-                                  <button type="button" class="btn btn-secondary" data-delete-session="${escapeHtml(sess.sessionId)}" style="font-size:11px;padding:5px 10px;flex-shrink:0" ${m.sessionBusy ? 'disabled' : ''}>${m.sessionBusy === `del:${sess.sessionId}` ? 'Removing…' : 'Clear'}</button>
-                                </div>
-                              `).join('')}
+                                `).join('')}
+                              </div>
                             </div>
-                          ` : ''}
+                          </div>
                         </div>
                       `;
                     })()}
@@ -4609,32 +4712,131 @@
           document.getElementById('btn-cancel-del-account')?.addEventListener('click', () => {
             m.deleteOpen = false; m.deleteConfirm = ''; m.deleteError = null; render();
           });
-          // Active sessions handlers
-          document.getElementById('btn-toggle-session-history')?.addEventListener('click', () => {
+          // Active sessions handlers (live DOM transitions so Firestore latency compensation never snaps mid-animation)
+          const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          const setAllSessionButtonsDisabled = (disabled) => {
+            appEl.querySelectorAll('[data-revoke-session],[data-delete-session],#btn-revoke-other-sessions').forEach((el) => {
+              el.disabled = disabled;
+            });
+          };
+          document.getElementById('btn-toggle-session-history')?.addEventListener('click', (e) => {
             m.showSessionHistory = !m.showSessionHistory;
-            render();
+            const shell = document.getElementById('session-history-shell');
+            const labelEl = document.getElementById('session-history-toggle-text');
+            const chevron = e.currentTarget.querySelector('.session-chevron');
+            const count = (state.sessions || []).filter((s) => s.status !== 'active').length;
+            if (shell) {
+              shell.dataset.open = m.showSessionHistory ? 'true' : 'false';
+              shell.setAttribute('aria-hidden', m.showSessionHistory ? 'false' : 'true');
+              shell.querySelectorAll('[data-delete-session]').forEach((b) => {
+                b.tabIndex = m.showSessionHistory ? 0 : -1;
+              });
+            }
+            if (chevron) chevron.dataset.open = m.showSessionHistory ? 'true' : 'false';
+            e.currentTarget.setAttribute('aria-expanded', m.showSessionHistory ? 'true' : 'false');
+            if (labelEl) labelEl.textContent = `${m.showSessionHistory ? 'Hide' : 'Show'} revoked & flagged sessions (${count})`;
           });
-          document.getElementById('btn-revoke-other-sessions')?.addEventListener('click', async () => {
-            m.sessionError = null; m.sessionBusy = '__others__'; render();
-            try { await revokeOtherSessions(); } catch (err) { m.sessionError = err instanceof Error ? err.message : 'Could not revoke other sessions.'; }
-            m.sessionBusy = null; render();
+          document.getElementById('btn-revoke-other-sessions')?.addEventListener('click', async (e) => {
+            const othersRows = Array.from(appEl.querySelectorAll('[data-session-row]')).filter((el) => el.dataset.isCurrent !== '1');
+            if (!othersRows.length) return;
+            m.sessionError = null;
+            m.sessionBusy = '__others__';
+            m.animatingSessions = true;
+            setAllSessionButtonsDisabled(true);
+            e.currentTarget.textContent = 'Revoking…';
+            othersRows.forEach((row) => {
+              row.dataset.state = 'revoking';
+              const rb = row.querySelector('[data-revoke-session]');
+              if (rb) {
+                rb.classList.add('session-btn-revoking');
+                rb.innerHTML = '<span class="session-spinner"></span><span>Revoking…</span>';
+              }
+            });
+            try {
+              await revokeOtherSessions();
+              if (!reducedMotion()) {
+                const maxStagger = 270;
+                const step = othersRows.length > 1 ? Math.min(50, maxStagger / (othersRows.length - 1)) : 0;
+                othersRows.forEach((row, idx) => {
+                  const sid = row.dataset.sessionRow;
+                  window.setTimeout(() => {
+                    if (state.modal !== m) return;
+                    row.dataset.state = 'exiting';
+                    const rb = row.querySelector('[data-revoke-session]');
+                    if (rb) rb.textContent = '✓ Revoked';
+                    const lbl = row.querySelector(`[data-revoked-label="${sid}"]`);
+                    if (lbl) lbl.style.display = 'inline';
+                  }, Math.round(idx * step));
+                });
+                const totalMs = Math.round((othersRows.length - 1) * step) + 390;
+                await new Promise((res) => window.setTimeout(res, totalMs));
+              }
+            } catch (err) {
+              m.sessionError = err instanceof Error ? err.message : 'Could not revoke other sessions.';
+            }
+            m.animatingSessions = false;
+            m.sessionBusy = null;
+            if (state.modal === m) render();
           });
           appEl.querySelectorAll('[data-revoke-session]').forEach((btn) => {
             btn.addEventListener('click', async () => {
               const sid = btn.dataset.revokeSession;
               if (!sid) return;
-              m.sessionError = null; m.sessionBusy = sid; render();
-              try { await revokeSessionById(sid); } catch (err) { m.sessionError = err instanceof Error ? err.message : 'Could not revoke session.'; }
-              m.sessionBusy = null; if (state.modal === m) render();
+              const row = btn.closest('[data-session-row]');
+              const isCur = row?.dataset.isCurrent === '1';
+              m.sessionError = null;
+              m.sessionBusy = sid;
+              m.animatingSessions = true;
+              setAllSessionButtonsDisabled(true);
+              if (row) row.dataset.state = 'revoking';
+              btn.classList.add('session-btn-revoking');
+              btn.innerHTML = `<span class="session-spinner"></span><span>${isCur ? 'Signing out…' : 'Revoking…'}</span>`;
+              try {
+                if (isCur) {
+                  if (!reducedMotion()) await new Promise((res) => window.setTimeout(res, 200));
+                  m.animatingSessions = false;
+                  await revokeSessionById(sid);
+                  return;
+                }
+                await revokeSessionById(sid);
+                if (row && !reducedMotion()) {
+                  row.dataset.state = 'exiting';
+                  btn.textContent = '✓ Revoked';
+                  const lbl = row.querySelector(`[data-revoked-label="${sid}"]`);
+                  if (lbl) lbl.style.display = 'inline';
+                  await new Promise((res) => window.setTimeout(res, 380));
+                }
+              } catch (err) {
+                m.sessionError = err instanceof Error ? err.message : 'Could not revoke session.';
+              }
+              m.animatingSessions = false;
+              m.sessionBusy = null;
+              if (state.modal === m) render();
             });
           });
           appEl.querySelectorAll('[data-delete-session]').forEach((btn) => {
             btn.addEventListener('click', async () => {
               const sid = btn.dataset.deleteSession;
               if (!sid) return;
-              m.sessionError = null; m.sessionBusy = `del:${sid}`; render();
-              try { await deleteSessionRecordById(sid); } catch (err) { m.sessionError = err instanceof Error ? err.message : 'Could not remove session record.'; }
-              m.sessionBusy = null; if (state.modal === m) render();
+              const row = btn.closest('[data-history-row]');
+              m.sessionError = null;
+              m.sessionBusy = `del:${sid}`;
+              m.animatingSessions = true;
+              setAllSessionButtonsDisabled(true);
+              if (row) row.dataset.state = 'revoking';
+              btn.innerHTML = '<span class="session-spinner"></span><span>Removing…</span>';
+              try {
+                await deleteSessionRecordById(sid);
+                if (row && !reducedMotion()) {
+                  row.dataset.state = 'exiting-neutral';
+                  await new Promise((res) => window.setTimeout(res, 360));
+                }
+              } catch (err) {
+                m.sessionError = err instanceof Error ? err.message : 'Could not remove session record.';
+              }
+              m.animatingSessions = false;
+              m.sessionBusy = null;
+              if (state.modal === m) render();
             });
           });
 
@@ -4942,7 +5144,7 @@
           });
           state.sessions = list;
           state.loadingSessions = false;
-          if (state.modal?.type === 'accountSettings') render();
+          if (state.modal?.type === 'accountSettings' && !state.modal.animatingSessions) render();
         }, () => {
           state.loadingSessions = false;
         });

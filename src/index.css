@@ -88,6 +88,92 @@
   animation: fadeInFast 150ms ease-out;
 }
 
+/* Smooth session revocation, removal, and history accordion transitions */
+@keyframes sessionRowEnter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.session-row-enter {
+  animation: sessionRowEnter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.session-row-shell {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  transition:
+    grid-template-rows 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 250ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms ease;
+  will-change: grid-template-rows, opacity, transform;
+}
+
+.session-row-shell[data-state='revoking'] {
+  opacity: 0.7;
+  background-color: rgba(239, 68, 68, 0.06);
+}
+
+.session-row-shell[data-state='exiting'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translate3d(-12px, 0, 0) scale(0.985);
+  background-color: rgba(239, 68, 68, 0.08);
+  pointer-events: none;
+}
+
+.session-row-shell[data-state='exiting-neutral'] {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translate3d(-10px, 0, 0) scale(0.985);
+  pointer-events: none;
+}
+
+.session-row-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.session-row-shell[data-state='exiting'] .session-row-content,
+.session-row-shell[data-state='exiting-neutral'] .session-row-content {
+  border-top-color: transparent;
+}
+
+.session-history-shell {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    grid-template-rows 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 240ms ease,
+    transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.session-history-shell[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.session-chevron {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.session-chevron[data-open='true'] {
+  transform: rotate(180deg);
+}
+
 /* Prevent iOS Safari / mobile auto-zoom on form controls below 800px */
 @media (max-width: 799px) {
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
