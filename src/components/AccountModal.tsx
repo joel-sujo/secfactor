@@ -312,19 +312,27 @@ export function AccountModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-end min-[800px]:items-center justify-center bg-black/70 backdrop-blur-sm min-[800px]:p-4 backdrop-fade-enter"
       role="dialog"
       aria-modal="true"
       aria-labelledby="account-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="relative w-full max-w-lg rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl my-auto">
+      <div className="relative w-full min-[800px]:max-w-lg rounded-t-3xl min-[800px]:rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden mobile-sheet-enter">
+        {/* Mobile grab handle */}
+        <div className="flex justify-center pt-2.5 pb-1 min-[800px]:hidden shrink-0" aria-hidden="true">
+          <div className="h-1.5 w-10 rounded-full bg-slate-700/80" />
+        </div>
+
         {/* Header */}
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-slate-800">
-          <div>
+        <div className="flex items-center justify-between gap-4 px-5 min-[800px]:px-6 py-3.5 min-[800px]:py-4 border-b border-slate-800 shrink-0">
+          <div className="min-w-0">
             <h2 id="account-modal-title" className="text-lg font-semibold text-white">
               {editingAccount ? 'Edit 2FA Account' : 'Add 2FA Account'}
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <p className="text-xs text-slate-400 mt-0.5 truncate">
               {editingAccount
                 ? 'Update account label, secret, or rotation parameters.'
                 : 'Scan a QR code, paste an otpauth URI, or enter your key manually.'}
@@ -333,7 +341,7 @@ export function AccountModal({
           <button
             type="button"
             onClick={onClose}
-            className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="min-h-[44px] min-w-[44px] min-[800px]:min-h-0 min-[800px]:min-w-0 min-[800px]:h-9 min-[800px]:w-9 inline-flex items-center justify-center rounded-xl min-[800px]:rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 active:scale-95 transition-all shrink-0"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />
@@ -342,12 +350,12 @@ export function AccountModal({
 
         {/* Mode tabs (only shown when adding) */}
         {!editingAccount && (
-          <div className="px-6 pt-4">
+          <div className="px-5 min-[800px]:px-6 pt-3.5 shrink-0">
             <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#08101e] p-1 border border-slate-800/80">
               <button
                 type="button"
                 onClick={() => setTab('manual')}
-                className={`rounded-lg py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`rounded-lg py-2.5 min-[800px]:py-2 text-xs font-medium transition-colors whitespace-nowrap ${
                   tab === 'manual'
                     ? 'bg-[#152440] text-white'
                     : 'text-slate-400 hover:text-slate-200'
@@ -358,7 +366,7 @@ export function AccountModal({
               <button
                 type="button"
                 onClick={() => setTab('qr')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2.5 min-[800px]:py-2 text-xs font-medium transition-colors whitespace-nowrap ${
                   tab === 'qr'
                     ? 'bg-[#152440] text-white'
                     : 'text-slate-400 hover:text-slate-200'
@@ -370,7 +378,7 @@ export function AccountModal({
               <button
                 type="button"
                 onClick={() => setTab('uri')}
-                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2.5 min-[800px]:py-2 text-xs font-medium transition-colors whitespace-nowrap ${
                   tab === 'uri'
                     ? 'bg-[#152440] text-white'
                     : 'text-slate-400 hover:text-slate-200'
@@ -383,7 +391,7 @@ export function AccountModal({
           </div>
         )}
 
-        <div className="p-6">
+        <div className="p-5 min-[800px]:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] min-[800px]:pb-6 overflow-y-auto touch-scroll">
           {error && (
             <div
               role="alert"
@@ -737,18 +745,18 @@ export function AccountModal({
                 Pin this account to the top of the vault
               </label>
 
-              <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-3">
+              <div className="pt-3 border-t border-slate-800 flex items-center justify-end gap-2.5">
                 <button
                   type="button"
                   onClick={onClose}
-                  className="rounded-lg px-4 py-2 text-sm text-slate-400 hover:text-white transition-colors"
+                  className="rounded-xl min-[800px]:rounded-lg px-4 min-h-[44px] min-[800px]:min-h-0 min-[800px]:py-2 text-sm text-slate-400 hover:text-white transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={saving}
-                  className="rounded-lg bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 transition-colors"
+                  className="flex-1 min-[800px]:flex-none rounded-xl min-[800px]:rounded-lg bg-sky-500 px-5 min-h-[44px] min-[800px]:min-h-0 min-[800px]:py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 active:scale-[0.98] disabled:opacity-50 transition-all"
                 >
                   {saving ? 'Saving…' : editingAccount ? 'Save Changes' : 'Add Account'}
                 </button>

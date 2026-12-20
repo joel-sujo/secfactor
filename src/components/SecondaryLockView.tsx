@@ -89,13 +89,13 @@ export function SecondaryLockView({
   const initial = (displayName || email || 'U').slice(0, 1).toUpperCase();
 
   return (
-    <div className="min-h-screen bg-[#08101e] text-slate-100 flex flex-col items-center justify-center px-4 py-12">
+    <div className="min-h-[100dvh] bg-[#08101e] text-slate-100 flex flex-col items-center justify-center px-4 py-8 pb-[calc(2rem+env(safe-area-inset-bottom))]">
       <div className="w-full max-w-md space-y-6">
         <div className="flex justify-center">
           <BrandMark size="md" />
         </div>
 
-        <div className="rounded-2xl bg-[#0e192d] border border-slate-800/90 p-6 sm:p-8 shadow-2xl space-y-6">
+        <div className="rounded-2xl bg-[#0e192d] border border-slate-800/90 p-5 min-[800px]:p-8 shadow-2xl space-y-6">
           <div className="flex flex-col items-center text-center gap-3">
             {photoURL && !avatarFailed ? (
               <img
@@ -143,12 +143,12 @@ export function SecondaryLockView({
                   }}
                   placeholder="Enter digits…"
                   autoFocus
-                  className="w-full rounded-xl bg-[#08101e] border border-slate-700 pl-3.5 pr-10 py-3 text-sm font-mono tracking-wider text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+                  className="w-full rounded-xl bg-[#08101e] border border-slate-700 pl-3.5 pr-12 py-3 text-base min-[800px]:text-sm font-mono tracking-wider text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none min-h-[48px]"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPin((s) => !s)}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-white"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 h-10 w-10 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white active:scale-95"
                   aria-label={showPin ? 'Hide password' : 'Show password'}
                 >
                   {showPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -165,7 +165,7 @@ export function SecondaryLockView({
             <button
               type="submit"
               disabled={busy || cooldownRemaining > 0 || pin.length < SECONDARY_PIN_MIN}
-              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 py-3 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-sky-500 px-4 min-h-[48px] text-sm font-semibold text-slate-950 hover:bg-sky-400 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed transition-all"
             >
               <Lock className="h-4 w-4" />
               {cooldownRemaining > 0

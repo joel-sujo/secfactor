@@ -76,12 +76,12 @@ export function SignInView({ onSignIn, signingInProvider, authError, notice }: S
   };
 
   return (
-    <div className="min-h-screen bg-[#08101e] text-slate-100 flex flex-col">
+    <div className="min-h-[100dvh] bg-[#08101e] text-slate-100 flex flex-col overflow-x-clip">
       {/* Clean 3-zone header */}
-      <header className="w-full border-b border-slate-800/70 bg-[#08101e]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-4">
+      <header className="w-full border-b border-slate-800/70 bg-[#08101e]/90 backdrop-blur-md pt-[env(safe-area-inset-top)]">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 min-[800px]:gap-8 px-4 min-[800px]:px-6 py-3 min-[800px]:py-4">
           <BrandMark size="sm" />
-          <div className="hidden sm:flex items-center gap-6 text-sm text-slate-400">
+          <div className="hidden min-[800px]:flex items-center gap-6 text-sm text-slate-400">
             <a href="#features" className="hover:text-white transition-colors whitespace-nowrap shrink-0">
               Features
             </a>
@@ -93,7 +93,7 @@ export function SignInView({ onSignIn, signingInProvider, authError, notice }: S
             type="button"
             onClick={() => void onSignIn('google')}
             disabled={signingIn}
-            className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-60 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+            className="inline-flex items-center gap-2 rounded-xl min-[800px]:rounded-lg bg-sky-500 px-4 min-h-[42px] min-[800px]:min-h-0 min-[800px]:py-2 text-sm font-semibold text-slate-950 transition-all hover:bg-sky-400 active:scale-[0.97] disabled:opacity-60 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
             {signingIn ? 'Signing in…' : 'Sign in'}
           </button>
@@ -102,7 +102,7 @@ export function SignInView({ onSignIn, signingInProvider, authError, notice }: S
 
       {/* Main split hero */}
       <main className="flex-1 flex items-center">
-        <div className="mx-auto grid w-full max-w-6xl grid-cols-1 lg:grid-cols-12 items-center gap-12 px-6 py-14 lg:py-20">
+        <div className="mx-auto grid w-full max-w-6xl grid-cols-1 lg:grid-cols-12 items-center gap-8 min-[800px]:gap-12 px-4 min-[800px]:px-6 py-8 min-[800px]:py-14 lg:py-20">
           {/* Left column: Value prop + Google Sign-In CTA */}
           <div className="lg:col-span-6 space-y-8">
             <div className="inline-flex items-center gap-4">
@@ -205,12 +205,12 @@ export function SignInView({ onSignIn, signingInProvider, authError, notice }: S
           </div>
 
           {/* Right column: Interactive live authenticator preview */}
-          <div className="lg:col-span-6">
-            <div className="rounded-2xl bg-[#0e192d] border border-slate-800/90 p-6 sm:p-7">
-              <div className="flex items-center justify-between gap-4 pb-5 border-b border-slate-800/80">
-                <div>
+          <div className="lg:col-span-6 min-w-0">
+            <div className="rounded-2xl bg-[#0e192d] border border-slate-800/90 p-4 min-[800px]:p-7 overflow-hidden">
+              <div className="flex items-center justify-between gap-4 pb-4 min-[800px]:pb-5 border-b border-slate-800/80">
+                <div className="min-w-0">
                   <p className="text-sm font-semibold text-white">Interactive Vault Preview</p>
-                  <p className="text-xs text-slate-400 mt-0.5">Sample tokens generated live in your browser</p>
+                  <p className="text-xs text-slate-400 mt-0.5 truncate">Sample tokens generated live in your browser</p>
                 </div>
                 <CountdownRing
                   remainingInt={progress.remainingInt}
@@ -229,9 +229,9 @@ export function SignInView({ onSignIn, signingInProvider, authError, notice }: S
                       key={item.issuer}
                       type="button"
                       onClick={() => void handleCopyPreview(rawCode, idx)}
-                      className="w-full py-4 flex items-center justify-between gap-4 text-left group hover:bg-slate-800/25 -mx-3 px-3 rounded-xl transition-colors"
+                      className="w-full py-3.5 min-[800px]:py-4 flex items-center justify-between gap-2.5 min-[800px]:gap-4 text-left group hover:bg-slate-800/25 active:bg-slate-800/40 rounded-xl transition-colors"
                     >
-                      <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
                         <div
                           className="h-10 w-10 rounded-xl flex items-center justify-center text-sm font-bold text-white shrink-0"
                           style={{ backgroundColor: `${item.accent}24`, color: item.accent }}
@@ -241,12 +241,12 @@ export function SignInView({ onSignIn, signingInProvider, authError, notice }: S
                         <div className="min-w-0">
                           <div className="text-sm font-semibold text-white truncate">{item.issuer}</div>
                           <div className="text-xs text-slate-400 truncate">
-                            {item.account} · {item.category}
+                            {item.account}
                           </div>
                         </div>
                       </div>
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className="font-mono text-xl sm:text-2xl font-semibold tracking-wider text-sky-300 tabular-nums">
+                      <div className="flex items-center gap-2 min-[800px]:gap-3 shrink-0">
+                        <span className="font-mono text-lg min-[800px]:text-2xl font-semibold tracking-wider text-sky-300 tabular-nums">
                           {formatTotpCode(rawCode)}
                         </span>
                         <span className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 group-hover:text-white group-hover:bg-slate-800 transition-colors">

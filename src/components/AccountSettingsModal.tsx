@@ -280,32 +280,38 @@ export function AccountSettingsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-end min-[800px]:items-center justify-center bg-black/70 backdrop-blur-sm min-[800px]:p-4 backdrop-fade-enter"
       role="dialog"
       aria-modal="true"
       aria-labelledby="account-settings-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) resetAndClose();
+      }}
     >
-      <div className="w-full max-w-lg rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl my-auto max-h-[90vh] flex flex-col">
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-slate-800 shrink-0">
-          <div>
+      <div className="w-full min-[800px]:max-w-lg rounded-t-3xl min-[800px]:rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden mobile-sheet-enter">
+        <div className="flex justify-center pt-2.5 pb-1 min-[800px]:hidden shrink-0" aria-hidden="true">
+          <div className="h-1.5 w-10 rounded-full bg-slate-700/80" />
+        </div>
+        <div className="flex items-center justify-between gap-4 px-5 min-[800px]:px-6 py-3.5 min-[800px]:py-4 border-b border-slate-800 shrink-0">
+          <div className="min-w-0">
             <h2 id="account-settings-title" className="text-lg font-semibold text-white">
               Account Center
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Manage linked logins, secondary protection password, and account deletion.
+            <p className="text-xs text-slate-400 mt-0.5 truncate">
+              Manage linked logins, secondary password, and account deletion.
             </p>
           </div>
           <button
             type="button"
             onClick={resetAndClose}
-            className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="min-h-[44px] min-w-[44px] min-[800px]:min-h-0 min-[800px]:min-w-0 min-[800px]:h-9 min-[800px]:w-9 inline-flex items-center justify-center rounded-xl min-[800px]:rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 active:scale-95 transition-all shrink-0"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="p-6 space-y-6 overflow-y-auto">
+        <div className="p-5 min-[800px]:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] min-[800px]:pb-6 space-y-6 overflow-y-auto touch-scroll">
           {/* Profile header */}
           <div className="flex items-center gap-4 pb-5 border-b border-slate-800/80">
             {user.photoURL ? (

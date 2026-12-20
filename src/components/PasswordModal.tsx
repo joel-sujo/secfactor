@@ -104,13 +104,19 @@ export function PasswordModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-sm sm:p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-end min-[800px]:items-center justify-center bg-black/70 backdrop-blur-sm min-[800px]:p-4 backdrop-fade-enter"
       role="dialog"
       aria-modal="true"
       aria-labelledby="pw-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl max-h-[92dvh] flex flex-col">
-        <div className="flex items-center justify-between gap-4 px-5 sm:px-6 py-4 border-b border-slate-800 shrink-0">
+      <div className="w-full min-[800px]:max-w-lg rounded-t-3xl min-[800px]:rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden mobile-sheet-enter">
+        <div className="flex justify-center pt-2.5 pb-1 min-[800px]:hidden shrink-0" aria-hidden="true">
+          <div className="h-1.5 w-10 rounded-full bg-slate-700/80" />
+        </div>
+        <div className="flex items-center justify-between gap-4 px-5 min-[800px]:px-6 py-3.5 min-[800px]:py-4 border-b border-slate-800 shrink-0">
           <div>
             <h2 id="pw-modal-title" className="text-lg font-semibold text-white">
               {editingEntry ? 'Edit Password' : 'Add Password'}
@@ -122,14 +128,14 @@ export function PasswordModal({
           <button
             type="button"
             onClick={onClose}
-            className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            className="min-h-[44px] min-w-[44px] min-[800px]:min-h-0 min-[800px]:min-w-0 min-[800px]:h-9 min-[800px]:w-9 inline-flex items-center justify-center rounded-xl min-[800px]:rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 active:scale-95 transition-all"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="p-5 sm:p-6 space-y-4 overflow-y-auto">
+        <form onSubmit={(e) => void handleSubmit(e)} className="p-5 min-[800px]:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] min-[800px]:pb-6 space-y-4 overflow-y-auto touch-scroll">
           {error && (
             <div
               role="alert"
@@ -313,14 +319,14 @@ export function PasswordModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-slate-700 px-4 py-2.5 text-sm font-medium text-slate-300 hover:bg-slate-800 transition-colors"
+              className="rounded-xl border border-slate-700 px-4 min-h-[44px] text-sm font-medium text-slate-300 hover:bg-slate-800 active:scale-[0.98] transition-all"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="rounded-xl bg-sky-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50 transition-colors"
+              className="flex-1 min-[800px]:flex-none rounded-xl bg-sky-500 px-5 min-h-[44px] text-sm font-semibold text-slate-950 hover:bg-sky-400 active:scale-[0.98] disabled:opacity-50 transition-all"
             >
               {saving ? 'Saving…' : editingEntry ? 'Save Changes' : 'Save Password'}
             </button>

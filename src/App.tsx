@@ -693,6 +693,7 @@ function SecfactorApp() {
     if (!code || code.includes('-')) return;
     try {
       await navigator.clipboard.writeText(code);
+      if (typeof navigator.vibrate === 'function') navigator.vibrate(10);
       setCopiedId(account.id);
       showToast(`Copied ${account.issuer} code`);
       window.setTimeout(() => {
@@ -787,6 +788,7 @@ function SecfactorApp() {
     if (!value) return;
     try {
       await navigator.clipboard.writeText(value);
+      if (typeof navigator.vibrate === 'function') navigator.vibrate(10);
       const key = `${entry.id}:${field}`;
       setCopiedPasswordKey(key);
       showToast(`Copied ${entry.title} ${field}`);
@@ -916,10 +918,10 @@ function SecfactorApp() {
           <button
             type="button"
             onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden h-8 w-8 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white"
+            className="min-[800px]:hidden min-h-[44px] min-w-[44px] -mr-2 inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-white active:scale-95 transition-all"
             aria-label="Close navigation"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
@@ -1144,20 +1146,20 @@ function SecfactorApp() {
         : filter;
 
   return (
-    <div className="min-h-screen bg-[#08101e] text-slate-100 flex overflow-x-hidden">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:block w-64 shrink-0 border-r border-slate-800/80 bg-[#0a1324] p-5 sticky top-0 h-screen overflow-y-auto">
+    <div className="min-h-[100dvh] bg-[#08101e] text-slate-100 flex overflow-x-clip">
+      {/* Desktop Sidebar (>= 800px) */}
+      <aside className="hidden min-[800px]:block w-60 lg:w-64 shrink-0 border-r border-slate-800/80 bg-[#0a1324] p-4 lg:p-5 sticky top-0 h-[100dvh] overflow-y-auto">
         {sidebarContent}
       </aside>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Drawer (< 800px) */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden flex">
+        <div className="fixed inset-0 z-40 min-[800px]:hidden flex">
           <div
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/65 backdrop-blur-xs backdrop-fade-enter"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-[#0a1324] border-r border-slate-800 p-5 overflow-y-auto">
+          <aside className="relative z-10 w-72 max-w-[85vw] h-[100dvh] bg-[#0a1324] border-r border-slate-800 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] overflow-y-auto touch-scroll mobile-drawer-enter">
             {sidebarContent}
           </aside>
         </div>
@@ -1166,22 +1168,22 @@ function SecfactorApp() {
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
         {/* Top bar */}
-        <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#08101e]/95 backdrop-blur-md">
-          <div className="flex items-center justify-between gap-3 px-4 sm:px-8 py-3.5 sm:py-4">
-            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+        <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#08101e]/95 backdrop-blur-md pt-[env(safe-area-inset-top)]">
+          <div className="flex items-center justify-between gap-2.5 min-[800px]:gap-3 px-3.5 min-[800px]:px-8 py-2.5 min-[800px]:py-4">
+            <div className="flex items-center gap-2 min-[800px]:gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden h-10 w-10 inline-flex items-center justify-center rounded-xl text-slate-300 hover:bg-slate-800 transition-colors shrink-0"
+                className="min-[800px]:hidden min-h-[44px] min-w-[44px] -ml-1.5 inline-flex items-center justify-center rounded-xl text-slate-300 hover:bg-slate-800 active:scale-95 transition-all shrink-0"
                 aria-label="Open menu"
               >
                 <Menu className="h-5 w-5" />
               </button>
               <div className="min-w-0">
-                <h1 className="text-base sm:text-xl font-semibold text-white truncate">
+                <h1 className="text-base min-[800px]:text-xl font-semibold text-white truncate">
                   {viewTitle}
                 </h1>
-                <p className="text-[11px] sm:text-xs text-slate-400 truncate">
+                <p className="text-[11px] min-[800px]:text-xs text-slate-400 truncate">
                   {activeSection === 'totp' ? (
                     <>
                       {accounts.length} account{accounts.length === 1 ? '' : 's'} · 30s cycle{' '}
@@ -1198,9 +1200,9 @@ function SecfactorApp() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              {/* Search bar (desktop) */}
-              <div className="hidden md:block relative w-64">
+            <div className="flex items-center gap-1.5 min-[800px]:gap-3 shrink-0">
+              {/* Search bar (desktop >= 800px) */}
+              <div className="hidden min-[800px]:block relative w-56 lg:w-64">
                 <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
                 <input
                   ref={searchInputRef}
@@ -1212,8 +1214,8 @@ function SecfactorApp() {
                 />
               </div>
 
-              {/* Layout toggle */}
-              <div className="hidden sm:inline-flex items-center rounded-xl bg-[#0e192d] border border-slate-800 p-1">
+              {/* Layout toggle (desktop >= 800px) */}
+              <div className="hidden min-[800px]:inline-flex items-center rounded-xl bg-[#0e192d] border border-slate-800 p-1">
                 <button
                   type="button"
                   onClick={() => setLayout('grid')}
@@ -1242,11 +1244,11 @@ function SecfactorApp() {
                 </button>
               </div>
 
-              {/* Hide toggle (mobile quick action) */}
+              {/* Hide toggle (mobile quick action < 800px) */}
               <button
                 type="button"
                 onClick={() => setPrivacyBlur((prev) => !prev)}
-                className={`sm:hidden h-10 w-10 inline-flex items-center justify-center rounded-xl border transition-colors shrink-0 ${
+                className={`min-[800px]:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border active:scale-95 transition-all shrink-0 ${
                   privacyBlur
                     ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
                     : 'border-slate-800 bg-[#0e192d] text-slate-300'
@@ -1260,13 +1262,13 @@ function SecfactorApp() {
               <button
                 type="button"
                 onClick={() => (activeSection === 'totp' ? openAddModal('manual') : openAddPasswordModal())}
-                className="inline-flex items-center gap-2 rounded-xl bg-sky-500 px-3 sm:px-4 h-10 text-sm font-semibold text-slate-950 hover:bg-sky-400 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 min-[800px]:gap-2 rounded-xl bg-sky-500 px-3 min-[800px]:px-4 min-h-[44px] min-[800px]:min-h-0 min-[800px]:h-10 text-sm font-semibold text-slate-950 hover:bg-sky-400 active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
               >
                 <Plus className="h-4 w-4" />
-                <span className="hidden sm:inline">
+                <span className="hidden min-[800px]:inline">
                   {activeSection === 'totp' ? 'Add Account' : 'Add Password'}
                 </span>
-                <span className="sm:hidden">Add</span>
+                <span className="min-[800px]:hidden">Add</span>
               </button>
             </div>
           </div>
@@ -1290,26 +1292,83 @@ function SecfactorApp() {
           )}
         </header>
 
-        {/* Mobile Search Bar */}
-        <div className="md:hidden px-4 pt-3.5">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={
-                activeSection === 'totp'
-                  ? 'Search issuer or account…'
-                  : 'Search saved passwords…'
-              }
-              className="w-full rounded-xl bg-[#0e192d] border border-slate-800 pl-9 pr-3 py-2.5 text-base text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
-            />
+        {/* Mobile Toolbar: Search + clear + layout toggle (< 800px) */}
+        <div className="min-[800px]:hidden px-3.5 pt-3 space-y-2.5">
+          <div className="flex items-center gap-2">
+            <div className="relative flex-1 min-w-0">
+              <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
+              <input
+                type="search"
+                enterKeyHint="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={
+                  activeSection === 'totp'
+                    ? 'Search issuer or account…'
+                    : 'Search saved passwords…'
+                }
+                className="w-full min-h-[44px] rounded-xl bg-[#0e192d] border border-slate-800 pl-9 pr-10 py-2 text-base text-white placeholder:text-slate-500 focus:border-sky-400 focus:outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white active:scale-95"
+                  aria-label="Clear search"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setLayout((l) => (l === 'grid' ? 'list' : 'grid'))}
+              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl bg-[#0e192d] border border-slate-800 text-slate-300 active:scale-95 transition-all shrink-0"
+              aria-label={layout === 'grid' ? 'Switch to list view' : 'Switch to grid view'}
+              title={layout === 'grid' ? 'List view' : 'Grid view'}
+            >
+              {layout === 'grid' ? <List className="h-4 w-4" /> : <LayoutGrid className="h-4 w-4" />}
+            </button>
+          </div>
+
+          {/* Horizontal swipeable quick filter strip */}
+          <div
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 -mx-3.5 px-3.5 snap-x"
+            role="tablist"
+            aria-label="Filter categories"
+          >
+            {(['all', 'pinned', ...DEFAULT_CATEGORIES] as FilterKey[]).map((key) => {
+              const active = filter === key;
+              const label = key === 'all' ? 'All' : key === 'pinned' ? 'Pinned' : key;
+              const count = categoryCounts[key] ?? 0;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => {
+                    if (typeof navigator.vibrate === 'function') navigator.vibrate(6);
+                    setFilter(key);
+                  }}
+                  className={`snap-start inline-flex items-center gap-1.5 rounded-xl px-3.5 min-h-[38px] text-xs font-medium whitespace-nowrap shrink-0 border active:scale-[0.96] transition-all ${
+                    active
+                      ? 'bg-[#12223d] border-sky-500/50 text-white'
+                      : 'bg-[#0e192d]/80 border-slate-800/80 text-slate-400'
+                  }`}
+                >
+                  <span>{label}</span>
+                  <span className={`font-mono tabular-nums text-[11px] ${active ? 'text-sky-300' : 'text-slate-500'}`}>
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
         {/* Vault Viewport */}
-        <main className="flex-1 px-4 sm:px-8 pt-5 pb-24 lg:py-8">
+        <main className="flex-1 px-3.5 min-[800px]:px-8 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] min-[800px]:py-8">
           {activeSection === 'passwords' ? (
             loadingPasswords ? (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
@@ -1572,11 +1631,17 @@ function SecfactorApp() {
 
       {deletePasswordTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-end min-[800px]:items-center justify-center bg-black/70 backdrop-blur-sm min-[800px]:p-4 backdrop-fade-enter"
           role="dialog"
           aria-modal="true"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deletingPassword) setDeletePasswordTarget(null);
+          }}
         >
-          <div className="w-full max-w-sm rounded-2xl bg-[#0e192d] border border-slate-700/80 p-6 shadow-2xl space-y-4">
+          <div className="w-full min-[800px]:max-w-sm rounded-t-3xl min-[800px]:rounded-2xl bg-[#0e192d] border border-slate-700/80 p-5 min-[800px]:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] min-[800px]:pb-6 shadow-2xl space-y-4 mobile-sheet-enter">
+            <div className="flex justify-center -mt-2.5 mb-1 min-[800px]:hidden" aria-hidden="true">
+              <div className="h-1.5 w-10 rounded-full bg-slate-700/80" />
+            </div>
             <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-500/15 text-red-400">
               <Trash2 className="h-5 w-5" />
             </div>
@@ -1593,7 +1658,7 @@ function SecfactorApp() {
                 type="button"
                 disabled={deletingPassword}
                 onClick={() => setDeletePasswordTarget(null)}
-                className="rounded-xl border border-slate-700 px-4 py-2 text-sm font-medium text-slate-300 hover:bg-slate-800"
+                className="rounded-xl border border-slate-700 px-4 min-h-[44px] text-sm font-medium text-slate-300 hover:bg-slate-800"
               >
                 Cancel
               </button>
@@ -1601,7 +1666,7 @@ function SecfactorApp() {
                 type="button"
                 disabled={deletingPassword}
                 onClick={() => void handleDeletePasswordConfirm(deletePasswordTarget)}
-                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50"
+                className="flex-1 min-[800px]:flex-none rounded-xl bg-red-600 px-4 min-h-[44px] text-sm font-semibold text-white hover:bg-red-500 active:scale-[0.98] disabled:opacity-50 transition-all"
               >
                 {deletingPassword ? 'Removing…' : 'Remove'}
               </button>
@@ -1610,18 +1675,20 @@ function SecfactorApp() {
         </div>
       )}
 
-      {/* Mobile Bottom Navigation Bar */}
+      {/* Mobile Bottom Navigation Bar (< 800px) */}
       <nav
         aria-label="Primary mobile navigation"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-slate-800 bg-[#0a1324]/95 backdrop-blur-md grid grid-cols-4 px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))]"
+        className="min-[800px]:hidden fixed bottom-0 left-0 right-0 z-30 border-t border-slate-800/90 bg-[#0a1324]/95 backdrop-blur-md grid grid-cols-4 px-2 pt-1.5 pb-[calc(0.45rem+env(safe-area-inset-bottom))]"
       >
         <button
           type="button"
           onClick={() => {
+            if (typeof navigator.vibrate === 'function') navigator.vibrate(8);
             setActiveSection('totp');
             setFilter('all');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-medium transition-colors ${
+          className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-medium active:scale-95 transition-all ${
             activeSection === 'totp' ? 'text-cyan-400 bg-cyan-500/10' : 'text-slate-400'
           }`}
         >
@@ -1631,10 +1698,12 @@ function SecfactorApp() {
         <button
           type="button"
           onClick={() => {
+            if (typeof navigator.vibrate === 'function') navigator.vibrate(8);
             setActiveSection('passwords');
             setFilter('all');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          className={`flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-medium transition-colors ${
+          className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-medium active:scale-95 transition-all ${
             activeSection === 'passwords' ? 'text-sky-400 bg-sky-500/10' : 'text-slate-400'
           }`}
         >
@@ -1643,16 +1712,23 @@ function SecfactorApp() {
         </button>
         <button
           type="button"
-          onClick={() => (activeSection === 'totp' ? openAddModal('manual') : openAddPasswordModal())}
-          className="flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-medium text-slate-300"
+          onClick={() => {
+            if (typeof navigator.vibrate === 'function') navigator.vibrate(8);
+            if (activeSection === 'totp') openAddModal('manual');
+            else openAddPasswordModal();
+          }}
+          className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-medium text-slate-300 active:scale-95 transition-all"
         >
           <Plus className="h-5 w-5 text-sky-400" />
           <span>Add</span>
         </button>
         <button
           type="button"
-          onClick={() => setAccountSettingsOpen(true)}
-          className="flex flex-col items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] font-medium text-slate-400"
+          onClick={() => {
+            if (typeof navigator.vibrate === 'function') navigator.vibrate(8);
+            setAccountSettingsOpen(true);
+          }}
+          className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-medium text-slate-400 active:scale-95 transition-all"
         >
           <UserCog className="h-5 w-5" />
           <span>Account</span>
@@ -1663,7 +1739,7 @@ function SecfactorApp() {
       {toast && (
         <div
           role="status"
-          className={`fixed bottom-20 lg:bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-50 inline-flex items-center justify-center sm:justify-start gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-lg border transition-opacity ${
+          className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] min-[800px]:bottom-5 left-4 right-4 min-[800px]:left-auto min-[800px]:right-5 z-50 inline-flex items-center justify-center min-[800px]:justify-start gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-lg border mobile-sheet-enter ${
             toast.tone === 'error'
               ? 'bg-red-950/95 border-red-700/60 text-red-200'
               : toast.tone === 'info'

@@ -66,13 +66,19 @@ export function QrExportModal({ account, onClose }: QrExportModalProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-end min-[800px]:items-center justify-center bg-black/70 backdrop-blur-sm min-[800px]:p-4 backdrop-fade-enter"
       role="dialog"
       aria-modal="true"
       aria-labelledby="qr-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-md rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl">
-        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-slate-800">
+      <div className="w-full min-[800px]:max-w-md rounded-t-3xl min-[800px]:rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden mobile-sheet-enter">
+        <div className="flex justify-center pt-2.5 pb-1 min-[800px]:hidden shrink-0" aria-hidden="true">
+          <div className="h-1.5 w-10 rounded-full bg-slate-700/80" />
+        </div>
+        <div className="flex items-center justify-between gap-4 px-5 min-[800px]:px-6 py-3.5 min-[800px]:py-4 border-b border-slate-800 shrink-0">
           <div className="min-w-0">
             <h2 id="qr-modal-title" className="text-lg font-semibold text-white truncate">
               {account.issuer}
@@ -84,14 +90,14 @@ export function QrExportModal({ account, onClose }: QrExportModalProps) {
           <button
             type="button"
             onClick={onClose}
-            className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition-colors shrink-0"
+            className="min-h-[44px] min-w-[44px] min-[800px]:min-h-0 min-[800px]:min-w-0 min-[800px]:h-9 min-[800px]:w-9 inline-flex items-center justify-center rounded-xl min-[800px]:rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 active:scale-95 transition-all shrink-0"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="p-5 min-[800px]:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] min-[800px]:pb-6 space-y-5 overflow-y-auto touch-scroll">
           <div className="flex flex-col items-center">
             <div className="rounded-2xl bg-slate-50 p-3 shadow-inner">
               {qrDataUrl ? (
