@@ -5,8 +5,8 @@ import { CountdownRing } from './CountdownRing';
 import { formatTotpCode, generateTotpCode, getPeriodProgress } from '../lib/totp';
 
 interface SignInViewProps {
-  onSignIn: () => Promise<void>;
-  signingIn: boolean;
+  onSignIn: (provider: 'google' | 'github') => Promise<void>;
+  signingInProvider: 'google' | 'github' | null;
   authError: string | null;
 }
 
@@ -34,7 +34,8 @@ const PREVIEW_ACCOUNTS = [
   },
 ] as const;
 
-export function SignInView({ onSignIn, signingIn, authError }: SignInViewProps) {
+export function SignInView({ onSignIn, signingInProvider, authError }: SignInViewProps) {
+  const signingIn = signingInProvider !== null;
   const [now, setNow] = useState(() => Date.now());
   const [codes, setCodes] = useState<string[]>(['------', '------', '------']);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
@@ -89,7 +90,7 @@ export function SignInView({ onSignIn, signingIn, authError }: SignInViewProps) 
           </div>
           <button
             type="button"
-            onClick={() => void onSignIn()}
+            onClick={() => void onSignIn('google')}
             disabled={signingIn}
             className="inline-flex items-center gap-2 rounded-lg bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-sky-400 disabled:opacity-60 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
           >
@@ -130,42 +131,56 @@ export function SignInView({ onSignIn, signingIn, authError }: SignInViewProps) 
 
             <div className="space-y-4">
               <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white leading-[1.1] [text-wrap:balance]">
-                One-time codes, synced to your Google account.
+                One-time codes, synced to your account.
               </h1>
               <p className="max-w-xl text-base text-slate-400 leading-relaxed">
-                Keep your 2FA tokens ready on every browser. Generate RFC 6238 TOTP codes locally with
-                Web Crypto, scan QR screenshots directly, and export AES-256 encrypted backups whenever you need them.
+                Keep your 2FA tokens ready on every browser. Sign in with Google or GitHub, generate RFC 6238
+                TOTP codes locally with Web Crypto, scan QR screenshots directly, and export AES-256 encrypted backups.
               </p>
             </div>
 
             <div className="space-y-3">
-              <button
-                type="button"
-                onClick={() => void onSignIn()}
-                disabled={signingIn}
-                className="inline-flex w-full sm:w-auto items-center justify-center gap-3 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-100 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
-              >
-                {/* Standard Google 'G' mark */}
-                <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="#4285F4"
-                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-                  />
-                </svg>
-                {signingIn ? 'Opening Google Sign-In…' : 'Continue with Google'}
-              </button>
+              <div className="flex flex-col sm:flex-row flex-wrap gap-3">
+                <button
+                  type="button"
+                  onClick={() => void onSignIn('google')}
+                  disabled={signingIn}
+                  className="inline-flex w-full sm:w-auto items-center justify-center gap-3 rounded-xl bg-white px-6 py-3.5 text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-100 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 whitespace-nowrap"
+                >
+                  {/* Standard Google 'G' mark */}
+                  <svg className="h-5 w-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                    <path
+                      fill="#4285F4"
+                      d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
+                    />
+                  </svg>
+                  {signingInProvider === 'google' ? 'Opening Google…' : 'Continue with Google'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void onSignIn('github')}
+                  disabled={signingIn}
+                  className="inline-flex w-full sm:w-auto items-center justify-center gap-3 rounded-xl bg-[#162033] border border-slate-700 px-6 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-[#1e2c45] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 whitespace-nowrap"
+                >
+                  <svg className="h-5 w-5 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.54-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+                  </svg>
+                  {signingInProvider === 'github' ? 'Opening GitHub…' : 'Continue with GitHub'}
+                </button>
+              </div>
 
               {authError && (
                 <p role="alert" className="text-sm text-red-400">

@@ -36,6 +36,7 @@ import type { TotpAccount, TotpAccountInput } from './types';
 import {
   auth,
   db,
+  githubProvider,
   googleProvider,
   handleFirestoreError,
   OperationType,
@@ -75,7 +76,7 @@ function SecfactorApp() {
   const [authReady, setAuthReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
   const [profileReady, setProfileReady] = useState(false);
-  const [signingIn, setSigningIn] = useState(false);
+  const [signingInProvider, setSigningInProvider] = useState<'google' | 'github' | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
 
@@ -314,21 +315,27 @@ function SecfactorApp() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [accountModalOpen, backupOpen, qrAccount, deleteTarget]);
 
-  const handleSignIn = async () => {
+  const handleSignIn = async (providerKey: 'google' | 'github') => {
     setAuthError(null);
-    setSigningIn(true);
+    setSigningInProvider(providerKey);
     try {
-      await signInWithPopup(auth, googleProvider);
+      await signInWithPopup(auth, providerKey === 'github' ? githubProvider : googleProvider);
     } catch (err) {
+      const code = (err as { code?: string })?.code || '';
+      const msg = err instanceof Error ? err.message : '';
       const message =
-        err instanceof Error && err.message.includes('popup-closed-by-user')
+        code === 'auth/popup-closed-by-user' || msg.includes('popup-closed-by-user')
           ? 'Sign-in was canceled.'
-          : err instanceof Error && err.message.includes('popup-blocked')
+          : code === 'auth/popup-blocked' || msg.includes('popup-blocked')
             ? 'Popup was blocked by your browser. Please allow popups and try again.'
-            : 'Unable to sign in with Google right now. Please try again.';
+            : code === 'auth/operation-not-allowed'
+              ? `${providerKey === 'github' ? 'GitHub' : 'Google'} sign-in is not enabled yet in Firebase Console → Authentication → Sign-in method.`
+              : code === 'auth/account-exists-with-different-credential'
+                ? 'An account already exists with this email using a different sign-in provider. Please sign in with that provider instead.'
+                : `Unable to sign in with ${providerKey === 'github' ? 'GitHub' : 'Google'} right now (${code || 'error'}).`;
       setAuthError(message);
     } finally {
-      setSigningIn(false);
+      setSigningInProvider(null);
     }
   };
 
@@ -525,7 +532,7 @@ function SecfactorApp() {
     return (
       <SignInView
         onSignIn={handleSignIn}
-        signingIn={signingIn}
+        signingInProvider={signingInProvider}
         authError={authError}
       />
     );

@@ -235,6 +235,29 @@
       .btn-google:hover:not(:disabled) {
         background: #f1f5f9;
       }
+      .btn-github {
+        background: #162033;
+        color: #f8fafc;
+        border: 1px solid var(--border-strong);
+        padding: 13px 22px;
+        border-radius: 12px;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .btn-github:hover:not(:disabled) {
+        background: #1e2c45;
+      }
+      .auth-btn-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        width: 100%;
+      }
+      @media (max-width: 520px) {
+        .auth-btn-row .btn {
+          width: 100%;
+        }
+      }
       .icon-btn {
         width: 34px;
         height: 34px;
@@ -1323,6 +1346,7 @@
       import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-app.js';
       import {
         getAuth,
+        GithubAuthProvider,
         GoogleAuthProvider,
         onAuthStateChanged,
         signInWithPopup,
@@ -1432,6 +1456,7 @@
         download: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>',
         camera: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>',
         google: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>',
+        github: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.54-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>',
       };
 
       // --- Utilities ---
@@ -1720,7 +1745,7 @@
 
       // --- State ---
       const appEl = document.getElementById('app');
-      let auth, db, googleProvider;
+      let auth, db, googleProvider, githubProvider;
       let unsubscribeAccounts = null;
       let cameraStream = null;
       let scanRaf = null;
@@ -1734,6 +1759,7 @@
         user: null,
         profileReady: false,
         signingIn: false,
+        signingInProvider: null,
         authError: null,
         accounts: [],
         loadingAccounts: false,
@@ -1938,19 +1964,25 @@
                     </div>
                   </div>
                   <div style="display:flex;flex-direction:column;gap:14px">
-                    <h1 class="hero-title">One-time codes, synced to your Google account.</h1>
+                    <h1 class="hero-title">One-time codes, synced to your account.</h1>
                     <p class="hero-copy">
-                      Keep your 2FA tokens ready on every browser. Generate RFC 6238 TOTP codes locally with Web Crypto,
-                      scan QR screenshots directly, and export AES-256 encrypted backups whenever you need them.
+                      Keep your 2FA tokens ready on every browser. Sign in with Google or GitHub, generate RFC 6238
+                      TOTP codes locally with Web Crypto, scan QR screenshots directly, and export AES-256 encrypted backups.
                     </p>
                   </div>
-                  <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start">
-                    <button class="btn btn-google" id="btn-google-signin" ${state.signingIn ? 'disabled' : ''}>
-                      ${ICONS.google}
-                      <span>${state.signingIn ? 'Opening Google Sign-In…' : 'Continue with Google'}</span>
-                    </button>
+                  <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;width:100%">
+                    <div class="auth-btn-row">
+                      <button class="btn btn-google" id="btn-google-signin" ${state.signingIn ? 'disabled' : ''}>
+                        ${ICONS.google}
+                        <span>${state.signingInProvider === 'google' ? 'Opening Google…' : 'Continue with Google'}</span>
+                      </button>
+                      <button class="btn btn-github" id="btn-github-signin" ${state.signingIn ? 'disabled' : ''}>
+                        ${ICONS.github}
+                        <span>${state.signingInProvider === 'github' ? 'Opening GitHub…' : 'Continue with GitHub'}</span>
+                      </button>
+                    </div>
                     ${state.authError ? `<p class="error-inline" role="alert">${escapeHtml(state.authError)}</p>` : ''}
-                    <p class="hero-note">Your 2FA vault is isolated to your verified Google account UID.</p>
+                    <p class="hero-note">Your 2FA vault is isolated to your verified account UID.</p>
                   </div>
                 </div>
 
@@ -2016,9 +2048,9 @@
         `;
 
         attachIconFallbacks(appEl);
-        const startSignIn = () => void handleSignIn();
-        document.getElementById('btn-header-signin')?.addEventListener('click', startSignIn);
-        document.getElementById('btn-google-signin')?.addEventListener('click', startSignIn);
+        document.getElementById('btn-header-signin')?.addEventListener('click', () => void handleSignIn('google'));
+        document.getElementById('btn-google-signin')?.addEventListener('click', () => void handleSignIn('google'));
+        document.getElementById('btn-github-signin')?.addEventListener('click', () => void handleSignIn('github'));
         appEl.querySelectorAll('[data-preview-idx]').forEach((btn) => {
           btn.addEventListener('click', async () => {
             const idx = Number(btn.dataset.previewIdx);
@@ -3051,23 +3083,34 @@
       }
 
       // --- Firebase Auth & Firestore Actions ---
-      async function handleSignIn() {
+      async function handleSignIn(providerKey = 'google') {
         state.authError = null;
         state.signingIn = true;
+        state.signingInProvider = providerKey;
         render();
         try {
-          await signInWithPopup(auth, googleProvider);
+          const provider = providerKey === 'github' ? githubProvider : googleProvider;
+          await signInWithPopup(auth, provider);
         } catch (err) {
+          const code = err?.code || '';
           const msg = err?.message || '';
-          state.authError = msg.includes('popup-closed-by-user')
-            ? 'Sign-in was canceled.'
-            : msg.includes('unauthorized-domain')
-              ? `Add "${window.location.hostname}" to Authorized domains in Firebase Console → Authentication → Settings.`
-              : msg.includes('popup-blocked')
-                ? 'Popup was blocked. Please allow popups and try again.'
-                : 'Unable to sign in with Google right now. Please try again.';
+          const projectId = auth?.app?.options?.projectId || 'unknown-project';
+          const label = providerKey === 'github' ? 'GitHub' : 'Google';
+          state.authError =
+            code === 'auth/popup-closed-by-user' || msg.includes('popup-closed-by-user')
+              ? 'Sign-in was canceled.'
+              : code === 'auth/unauthorized-domain' || msg.includes('unauthorized-domain')
+                ? `Domain "${window.location.hostname}" is not authorized in Firebase project "${projectId}". Add "${window.location.hostname}" (no https:// or path) under Authentication → Settings → Authorized domains, wait a minute, and hard-refresh.`
+                : code === 'auth/operation-not-allowed' || msg.includes('operation-not-allowed')
+                  ? `${label} sign-in is not enabled yet in Firebase project "${projectId}". Enable it under Authentication → Sign-in method.`
+                  : code === 'auth/account-exists-with-different-credential' || msg.includes('account-exists-with-different-credential')
+                    ? 'An account already exists with this email using a different sign-in provider. Please sign in with that provider instead.'
+                    : code === 'auth/popup-blocked' || msg.includes('popup-blocked')
+                      ? 'Popup was blocked. Please allow popups and try again.'
+                      : `Sign-in failed (${code || 'error'}). Please try again.`;
         } finally {
           state.signingIn = false;
+          state.signingInProvider = null;
           render();
         }
       }
@@ -3305,6 +3348,8 @@
           auth = getAuth(app);
           googleProvider = new GoogleAuthProvider();
           googleProvider.setCustomParameters({ prompt: 'select_account' });
+          githubProvider = new GithubAuthProvider();
+          githubProvider.addScope('user:email');
 
           // Startup connectivity check
           getDocFromServer(doc(db, 'test', 'connection')).catch((err) => {
