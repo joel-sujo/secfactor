@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "816892502533",
+    "project_id": "gen-lang-client-0654627592",
+    "storage_bucket": "gen-lang-client-0654627592.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:816892502533:android:0af1217aab67aba4bcf26c",
+        "android_client_info": {
+          "package_name": "com.secfactor.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "816892502533-8q4tg6lfus09rfhh45tknghe6aatnpiq.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.secfactor.app",
+            "certificate_hash": "d4dc4bcb0c9d1f993d51c0dafbf976f6060191d1"
+          }
+        },
+        {
+          "client_id": "816892502533-g10n79s4jk940a6imfuhjvgevsdkauhj.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCuWfCdA4s-o5WmBgDtpP7gdiAS0WCydVQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "816892502533-g10n79s4jk940a6imfuhjvgevsdkauhj.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
