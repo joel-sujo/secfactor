@@ -92,7 +92,9 @@ fun SignInScreen(
                         .border(1.dp, SecColors.Danger.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
                         .padding(12.dp)
                 ) {
-                    Text(it, color = SecColors.DangerLight, fontSize = 13.sp)
+                    androidx.compose.foundation.text.selection.SelectionContainer {
+                        Text(it, color = SecColors.DangerLight, fontSize = 12.sp, lineHeight = 17.sp)
+                    }
                 }
             }
 

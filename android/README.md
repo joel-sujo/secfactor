@@ -10,13 +10,32 @@ Native Kotlin & Jetpack Compose port of the **secfactor** 2FA authenticator and 
 - **Inline Account Center**: 4-tab bottom navigation (`2FA`, `Passwords`, `Add`, `Account`) with Sign-in details, Vault tools, Secondary password (PBKDF2-SHA256, 120k), Secondary 2FA (30s 6-digit TOTP), **Auto-lock on inactivity** (`30s`–`2h` stepped slider), device-bound session management, and permanent account deletion.
 - **Web-Compatible Backups**: Export and import **AES-256-GCM + PBKDF2-SHA256 (150k)** encrypted or plain JSON backups compatible with the web app.
 
-## Firebase Setup (Required for Google Sign-In)
+## Fixing Google & GitHub Sign-In (Required Once)
 
-1. Open the [Firebase Console](https://console.firebase.google.com/) for project `gen-lang-client-0654627592`.
-2. Add an **Android app** with package name `com.secfactor.app`.
-3. Register your **SHA-1** and **SHA-256** signing fingerprints (for debug builds, run `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`).
-4. Download `google-services.json` and place it at `android/app/google-services.json`. The Gradle build automatically applies the `com.google.gms.google-services` plugin once the file is present.
-5. Make sure **Google** and **GitHub** sign-in providers are enabled in Firebase Authentication. For GitHub OAuth on Android, add the Firebase callback URL in your GitHub OAuth app.
+Both Google Sign-In and GitHub Sign-In on Android require your **APK's signing fingerprint (SHA-1 / SHA-256)** and **`google-services.json`** to be configured in Firebase project `gen-lang-client-0654627592`.
+
+1. **Keep a permanent signing key in GitHub Actions** *(important: otherwise GitHub generates a new random debug SHA-1 on every build!)*
+   Generate a keystore once on your computer:
+   ```bash
+   keytool -genkeypair -v -keystore secfactor.jks -alias secfactor \
+     -keyalg RSA -keysize 2048 -validity 10000
+   ```
+   Base64-encode it (`base64 -w0 secfactor.jks` on Linux/macOS, or `[Convert]::ToBase64String([IO.File]::ReadAllBytes("secfactor.jks"))` in PowerShell) and add these **GitHub Repository Secrets** (*Settings → Secrets and variables → Actions*):
+   - `ANDROID_KEYSTORE_BASE64`
+   - `ANDROID_KEYSTORE_PASSWORD`
+   - `ANDROID_KEY_ALIAS` (`secfactor`)
+   - `ANDROID_KEY_PASSWORD`
+2. **Register the Android app in Firebase Console**:
+   - Open [Firebase Console](https://console.firebase.google.com/) → project `gen-lang-client-0654627592` → **Project Settings → Your apps → Add app → Android**.
+   - Package name: `com.secfactor.app`
+   - Paste the **SHA-1** and **SHA-256** printed in your GitHub Actions run **Summary** (or inside the app's sign-in error banner).
+3. **Add `google-services.json`**:
+   - Download `google-services.json` from Firebase Console after adding the SHA-1/SHA-256.
+   - Either commit it at `android/app/google-services.json` OR paste its full JSON into a GitHub Actions secret named `GOOGLE_SERVICES_JSON`.
+4. **Verify Auth providers in Firebase Console**:
+   - Under **Authentication → Sign-in method**, confirm **Google** and **GitHub** are enabled.
+   - For GitHub, ensure your GitHub OAuth app's **Authorization callback URL** is `https://gen-lang-client-0654627592.firebaseapp.com/__/auth/handler`.
+5. **Re-run the `Build Android APK` workflow** and install the newly downloaded APK.
 
 > The named Firestore database ID (`ai-studio-secfactor-799dfd09-a2f8-4913-ae84-dee218d868c8`) and fallback config are already included in `app/src/main/res/values/firebase_applet_config.xml`.
 

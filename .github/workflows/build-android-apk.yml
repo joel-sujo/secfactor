@@ -37,12 +37,64 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
+      - name: Configure optional google-services.json secret
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > android/app/google-services.json
+            echo "Wrote android/app/google-services.json from repository secret."
+          elif [ -f android/app/google-services.json ]; then
+            echo "Using committed android/app/google-services.json."
+          else
+            echo "::warning::No android/app/google-services.json found. Google and GitHub Sign-In require registering com.secfactor.app with this APK's SHA-1/SHA-256 in Firebase Console and adding google-services.json."
+          fi
+
+      - name: Configure optional persistent signing keystore
+        id: keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/secfactor-signing.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/secfactor-signing.jks" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=${ANDROID_KEYSTORE_PASSWORD:-android}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=${ANDROID_KEY_ALIAS:-androiddebugkey}" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-android}" >> "$GITHUB_ENV"
+            echo "Using persistent signing keystore from secrets."
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret set; using runner debug keystore."
+          fi
+
       - name: Build debug APK
         working-directory: android
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       - name: Prepare APK artifact
         run: cp android/app/build/outputs/apk/debug/app-debug.apk secfactor-debug.apk
+
+      - name: Print APK signing fingerprints
+        run: |
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          HAS_GS="No (Google/GitHub sign-in will fail until added)"
+          if [ -f android/app/google-services.json ]; then
+            HAS_GS="Yes"
+          fi
+          CERTS=$("$APKSIGNER" verify --print-certs secfactor-debug.apk)
+          echo "$CERTS"
+          {
+            echo "### secfactor Android APK Build"
+            echo "- **Package name**: \`com.secfactor.app\`"
+            echo "- **google-services.json bundled**: $HAS_GS"
+            echo ""
+            echo "Register these fingerprints in Firebase Console → Project Settings → Android app (\`com.secfactor.app\`):"
+            echo '```text'
+            echo "$CERTS"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

@@ -4,8 +4,8 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-// Apply google-services plugin automatically once google-services.json is placed in android/app/
-if (file("google-services.json").exists()) {
+val hasGoogleServices = file("google-services.json").exists()
+if (hasGoogleServices) {
     apply(plugin = "com.google.gms.google-services")
 }
 
@@ -20,9 +20,23 @@ android {
         versionCode = 1
         versionName = "1.0.0"
 
+        buildConfigField("boolean", "HAS_GOOGLE_SERVICES", hasGoogleServices.toString())
+
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
+        }
+    }
+
+    signingConfigs {
+        val ciKeystorePath = System.getenv("ANDROID_KEYSTORE_PATH")
+        if (!ciKeystorePath.isNullOrBlank() && file(ciKeystorePath).exists()) {
+            getByName("debug") {
+                storeFile = file(ciKeystorePath)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: "android"
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "androiddebugkey"
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: "android"
+            }
         }
     }
 
@@ -37,6 +51,7 @@ android {
         }
         debug {
             isDebuggable = true
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

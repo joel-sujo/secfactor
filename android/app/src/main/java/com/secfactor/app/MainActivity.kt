@@ -1,6 +1,8 @@
 package com.secfactor.app
 
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -32,8 +34,10 @@ import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.lifecycle.lifecycleScope
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.OAuthProvider
@@ -51,6 +55,7 @@ import com.secfactor.app.ui.theme.SecColors
 import com.secfactor.app.ui.theme.SecfactorTheme
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.security.MessageDigest
 
 class MainActivity : ComponentActivity() {
     private val vm: SecfactorViewModel by viewModels()
@@ -61,6 +66,15 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.parseColor("#08101E"))
         )
         super.onCreate(savedInstanceState)
+
+        // Recover an in-flight OAuth redirect (GitHub or Google fallback) if the Activity was recreated.
+        vm.repo.auth.pendingAuthResult
+            ?.addOnSuccessListener {
+                vm.markFreshLogin()
+            }
+            ?.addOnFailureListener { e ->
+                vm.setAuthError(formatAuthError("Sign-in", e))
+            }
 
         setContent {
             SecfactorTheme {
@@ -86,7 +100,7 @@ class MainActivity : ComponentActivity() {
     private fun launchGoogleSignIn() {
         val webClientId = getString(R.string.google_web_client_id)
         if (webClientId.isBlank()) {
-            vm.setAuthError("Missing Google Web Client ID configuration.")
+            launchOAuthProvider("google.com", "Google", listOf("email", "profile"))
             return
         }
         vm.setSigningIn(true)
@@ -94,11 +108,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             try {
                 val cm = CredentialManager.create(this@MainActivity)
-                val option = GetGoogleIdOption.Builder()
-                    .setFilterByAuthorizedAccounts(false)
-                    .setServerClientId(webClientId)
-                    .setAutoSelectEnabled(false)
-                    .build()
+                val option = GetSignInWithGoogleOption.Builder(serverClientId = webClientId).build()
                 val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
                 val response = cm.getCredential(this@MainActivity, request)
                 val cred = response.credential
@@ -108,26 +118,80 @@ class MainActivity : ComponentActivity() {
                     vm.markFreshLogin()
                     vm.repo.auth.signInWithCredential(firebaseCred).await()
                 } else {
-                    vm.setAuthError("Unsupported Google credential returned.")
+                    launchOAuthProvider("google.com", "Google", listOf("email", "profile"))
                 }
+            } catch (_: GetCredentialCancellationException) {
+                vm.setSigningIn(false)
+            } catch (e: GetCredentialException) {
+                // Fall back to Firebase browser OAuth flow when Credential Manager cannot complete.
+                launchOAuthProvider("google.com", "Google", listOf("email", "profile"), previousError = e.message)
             } catch (e: Exception) {
-                vm.setAuthError(e.message ?: "Google sign-in cancelled or failed.")
+                vm.setAuthError(formatAuthError("Google sign-in", e))
             }
         }
     }
 
     private fun launchGitHubSignIn() {
+        launchOAuthProvider("github.com", "GitHub", listOf("read:user", "user:email"))
+    }
+
+    private fun launchOAuthProvider(
+        providerId: String,
+        label: String,
+        scopes: List<String>,
+        previousError: String? = null
+    ) {
         vm.setSigningIn(true)
         vm.setAuthError(null)
-        val provider = OAuthProvider.newBuilder("github.com")
-            .setScopes(listOf("read:user", "user:email"))
+        val provider = OAuthProvider.newBuilder(providerId)
+            .setScopes(scopes)
             .build()
         vm.markFreshLogin()
         vm.repo.auth.startActivityForSignInWithProvider(this, provider)
+            .addOnSuccessListener {
+                // Auth state listener handles navigation and clears signingIn.
+            }
             .addOnFailureListener { e ->
-                vm.setAuthError(e.message ?: "GitHub sign-in failed.")
+                val detail = formatAuthError("$label sign-in", e)
+                val msg = if (!previousError.isNullOrBlank()) "$detail\n(Credential Manager: $previousError)" else detail
+                vm.setAuthError(msg)
             }
     }
+
+    private fun formatAuthError(action: String, error: Throwable): String {
+        val raw = error.message?.takeIf { it.isNotBlank() } ?: error::class.java.simpleName
+        val sha1 = getSigningSha1()
+        return buildString {
+            append("$action failed: $raw")
+            if (!BuildConfig.HAS_GOOGLE_SERVICES) {
+                append("\n\nMissing google-services.json in android/app/. Register package com.secfactor.app in Firebase Console with SHA-1 below, download google-services.json, and rebuild.")
+            } else if (raw.contains("10", ignoreCase = true) ||
+                raw.contains("DEVELOPER_ERROR", ignoreCase = true) ||
+                raw.contains("redirect", ignoreCase = true) ||
+                raw.contains("not authorized", ignoreCase = true) ||
+                raw.contains("blocked", ignoreCase = true) ||
+                raw.contains("internal", ignoreCase = true)
+            ) {
+                append("\n\nCheck that SHA-1 below is registered for com.secfactor.app in Firebase Console.")
+            }
+            if (sha1.isNotEmpty()) {
+                append("\nSHA-1: $sha1")
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getSigningSha1(): String = runCatching {
+        val certBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            info.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+        } else {
+            val info = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+            info.signatures?.firstOrNull()?.toByteArray()
+        } ?: return ""
+        val digest = MessageDigest.getInstance("SHA-1").digest(certBytes)
+        digest.joinToString(":") { "%02X".format(it) }
+    }.getOrDefault("")
 }
 
 @Composable
