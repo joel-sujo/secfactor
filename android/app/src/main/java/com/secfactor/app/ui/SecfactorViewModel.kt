@@ -149,6 +149,12 @@ class SecfactorViewModel(application: Application) : AndroidViewModel(applicatio
         _state.update { it.copy(signingIn = busy) }
     }
 
+    fun retrySessionInit() {
+        val u = _state.value.user ?: repo.auth.currentUser ?: return
+        _state.update { it.copy(authError = null, profileReady = false) }
+        loadProfileAndSession(u)
+    }
+
     private fun loadProfileAndSession(user: FirebaseUser) {
         viewModelScope.launch {
             try {
@@ -168,7 +174,8 @@ class SecfactorViewModel(application: Application) : AndroidViewModel(applicatio
                         currentSessionId = sid,
                         profileReady = true,
                         vaultUnlocked = unlocked,
-                        signingIn = false
+                        signingIn = false,
+                        authError = null
                     )
                 }
                 attachCurrentSessionWatcher(profile.uid, sid)
@@ -179,8 +186,13 @@ class SecfactorViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             } catch (e: Exception) {
                 freshLoginPending = false
+                val detail = e.message?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
                 _state.update {
-                    it.copy(authError = e.message ?: "Failed to initialize session.", signingIn = false, profileReady = false)
+                    it.copy(
+                        authError = "Signed in as ${user.email ?: user.uid}, but session setup failed:\n$detail",
+                        signingIn = false,
+                        profileReady = false
+                    )
                 }
             }
         }

@@ -80,15 +80,32 @@ jobs:
         run: |
           APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
           HAS_GS="No (Google/GitHub sign-in will fail until added)"
+          REGISTERED_SHA1=""
           if [ -f android/app/google-services.json ]; then
             HAS_GS="Yes"
+            REGISTERED_SHA1=$(node -e '
+              const fs = require("fs");
+              const gs = JSON.parse(fs.readFileSync("android/app/google-services.json","utf8"));
+              const c = (gs.client || []).find(x => x.client_info?.android_client_info?.package_name === "com.secfactor.app");
+              const hashes = (c?.oauth_client || []).filter(o => o.client_type === 1).map(o => (o.android_info?.certificate_hash || "").toLowerCase());
+              console.log(hashes.join(", "));
+            ')
           fi
           CERTS=$("$APKSIGNER" verify --print-certs secfactor-debug.apk)
+          APK_SHA1=$(echo "$CERTS" | grep -i "SHA-1 digest:" | head -n1 | awk '{print tolower($NF)}' | tr -d ':')
           echo "$CERTS"
+          MATCH_LINE="⚠️ Could not verify SHA-1 match."
+          if [ -n "$APK_SHA1" ] && [ -n "$REGISTERED_SHA1" ] && echo "$REGISTERED_SHA1" | grep -q "$APK_SHA1"; then
+            MATCH_LINE="✅ APK SHA-1 matches google-services.json (\`$APK_SHA1\`)."
+          elif [ -n "$APK_SHA1" ] && [ -n "$REGISTERED_SHA1" ]; then
+            MATCH_LINE="❌ **SHA-1 MISMATCH**: APK is \`$APK_SHA1\`, but \`google-services.json\` expects \`$REGISTERED_SHA1\`. Set the persistent keystore secrets (\`ANDROID_KEYSTORE_BASE64\`, etc.) or register this SHA-1 in Firebase Console."
+          fi
+          echo "$MATCH_LINE"
           {
             echo "### secfactor Android APK Build"
             echo "- **Package name**: \`com.secfactor.app\`"
             echo "- **google-services.json bundled**: $HAS_GS"
+            echo "- **SHA-1 match**: $MATCH_LINE"
             echo ""
             echo "Register these fingerprints in Firebase Console → Project Settings → Android app (\`com.secfactor.app\`):"
             echo '```text'

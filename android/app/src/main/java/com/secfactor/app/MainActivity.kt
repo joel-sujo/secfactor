@@ -211,7 +211,63 @@ private fun SecfactorRoot(
 
     Box(modifier = Modifier.fillMaxSize().background(SecColors.Bg)) {
         when {
-            !state.authReady || (state.user != null && !state.profileReady) -> {
+            !state.authReady -> {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp, color = SecColors.Cyan)
+                }
+            }
+
+            state.user != null && !state.profileReady && state.authError != null -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(SecColors.Bg)
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    androidx.compose.foundation.layout.Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(vertical = 32.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(SecColors.Danger.copy(alpha = 0.12f))
+                                .border(1.dp, SecColors.Danger.copy(alpha = 0.4f), RoundedCornerShape(14.dp))
+                                .padding(16.dp)
+                        ) {
+                            androidx.compose.foundation.text.selection.SelectionContainer {
+                                Text(
+                                    text = state.authError ?: "Could not initialize your session.",
+                                    color = SecColors.DangerLight,
+                                    fontSize = 13.sp,
+                                    lineHeight = 19.sp
+                                )
+                            }
+                        }
+                        androidx.compose.foundation.layout.Spacer(Modifier.size(16.dp))
+                        androidx.compose.material3.Button(
+                            onClick = { vm.retrySessionInit() },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = SecColors.Cyan),
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Retry", color = androidx.compose.ui.graphics.Color(0xFF04131D))
+                        }
+                        androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
+                        androidx.compose.material3.OutlinedButton(
+                            onClick = { vm.signOut() },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text("Sign out", color = SecColors.TextSecondary)
+                        }
+                    }
+                }
+            }
+
+            state.user != null && !state.profileReady -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 3.dp, color = SecColors.Cyan)
                 }
