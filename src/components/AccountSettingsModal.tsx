@@ -6,6 +6,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Clock,
   Copy,
   Eye,
   EyeOff,
@@ -24,14 +25,18 @@ import {
   Unlink,
   X,
 } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { QrFullscreenOverlay } from './QrFullscreenOverlay';
 import { auth, githubProvider, googleProvider } from '../lib/firebase';
 import {
+  AUTO_LOCK_DEFAULT_SECONDS,
+  AUTO_LOCK_STEPS,
   SECONDARY_PIN_MAX,
   SECONDARY_PIN_MIN,
   SECONDARY_TOTP_DIGITS,
   SECONDARY_TOTP_PERIOD,
+  autoLockSecondsToStep,
+  formatAutoLockDuration,
   validateSecondaryPin,
   verifySecondaryPin,
   verifySecondaryTotpCode,
@@ -56,6 +61,7 @@ interface AccountSettingsModalProps {
   secondaryPinSalt: string;
   secondaryTotpSecret: string;
   secondaryTotpEnabled: boolean;
+  autoLockSeconds: number;
   currentSessionId: string;
   sessions: UserSession[];
   loadingSessions: boolean;
@@ -72,6 +78,7 @@ interface AccountSettingsModalProps {
   onRemoveSecondaryPin: () => Promise<void>;
   onEnableSecondaryTotp: (secret: string) => Promise<void>;
   onDisableSecondaryTotp: () => Promise<void>;
+  onSaveAutoLockSeconds: (seconds: number) => Promise<void>;
   onLockVault: () => void;
   onDeleteAccount: () => Promise<void>;
   onSignOut: () => Promise<void>;
@@ -90,6 +97,7 @@ export function AccountSettingsModal({
   secondaryPinSalt,
   secondaryTotpSecret,
   secondaryTotpEnabled,
+  autoLockSeconds,
   currentSessionId,
   sessions,
   loadingSessions,
@@ -106,6 +114,7 @@ export function AccountSettingsModal({
   onRemoveSecondaryPin,
   onEnableSecondaryTotp,
   onDisableSecondaryTotp,
+  onSaveAutoLockSeconds,
   onLockVault,
   onDeleteAccount,
   onSignOut,
@@ -149,6 +158,56 @@ export function AccountSettingsModal({
   const [totpError, setTotpError] = useState<string | null>(null);
   const [totpNotice, setTotpNotice] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+
+  // Auto-lock inactivity state (draft step avoids Firestore writes while dragging)
+  const [autoLockStepDraft, setAutoLockStepDraft] = useState<number>(() =>
+    autoLockSecondsToStep(autoLockSeconds)
+  );
+  const [autoLockBusy, setAutoLockBusy] = useState(false);
+  const [autoLockError, setAutoLockError] = useState<string | null>(null);
+  const [autoLockSaved, setAutoLockSaved] = useState(false);
+  const autoLockLastValRef = useRef<number>(
+    autoLockSeconds > 0 ? autoLockSeconds : AUTO_LOCK_DEFAULT_SECONDS
+  );
+  const autoLockSavedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (autoLockSeconds > 0) {
+      autoLockLastValRef.current = autoLockSeconds;
+      setAutoLockStepDraft(autoLockSecondsToStep(autoLockSeconds));
+    }
+  }, [autoLockSeconds]);
+
+  useEffect(() => {
+    return () => {
+      if (autoLockSavedTimerRef.current !== null) {
+        window.clearTimeout(autoLockSavedTimerRef.current);
+      }
+    };
+  }, []);
+
+  const persistAutoLockSeconds = async (seconds: number) => {
+    setAutoLockError(null);
+    setAutoLockSaved(false);
+    setAutoLockBusy(true);
+    try {
+      await onSaveAutoLockSeconds(seconds);
+      if (seconds > 0) autoLockLastValRef.current = seconds;
+      setAutoLockSaved(true);
+      if (autoLockSavedTimerRef.current !== null) {
+        window.clearTimeout(autoLockSavedTimerRef.current);
+      }
+      autoLockSavedTimerRef.current = window.setTimeout(() => {
+        setAutoLockSaved(false);
+        autoLockSavedTimerRef.current = null;
+      }, 1800);
+    } catch (err) {
+      setAutoLockError(err instanceof Error ? err.message : 'Could not save auto-lock setting.');
+      setAutoLockStepDraft(autoLockSecondsToStep(autoLockSeconds));
+    } finally {
+      setAutoLockBusy(false);
+    }
+  };
 
   // Delete account state
   const [deleteStepOpen, setDeleteStepOpen] = useState(false);
@@ -1707,6 +1766,144 @@ export function AccountSettingsModal({
                           </form>
                         )}
                       </div>
+                    </div>
+                  </div>
+
+                  {/* Option C: Inactivity Auto-Lock (30s to 2h) */}
+                  <div className="rounded-xl bg-[#08101e] border border-slate-800 p-4 space-y-3.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <Clock className="h-4 w-4 text-cyan-400 shrink-0" />
+                          <h3 className="text-sm font-semibold text-white">Auto-lock on inactivity</h3>
+                        </div>
+                        <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                          {hasAnyProtection
+                            ? 'Locks the vault automatically after a period of no activity.'
+                            : 'Saved now and activates once a secondary password or 2FA code is enabled.'}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={autoLockSeconds > 0}
+                        aria-label="Toggle auto-lock on inactivity"
+                        disabled={autoLockBusy}
+                        onClick={() => {
+                          if (autoLockSeconds > 0) {
+                            void persistAutoLockSeconds(0);
+                          } else {
+                            const nextVal =
+                              AUTO_LOCK_STEPS[autoLockStepDraft] ?? autoLockLastValRef.current;
+                            void persistAutoLockSeconds(nextVal);
+                          }
+                        }}
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-cyan-500/40 disabled:opacity-50 ${
+                          autoLockSeconds > 0
+                            ? 'bg-cyan-500 border-cyan-400'
+                            : 'bg-slate-800 border-slate-700'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 rounded-full bg-white shadow transition-transform duration-200 ${
+                            autoLockSeconds > 0 ? 'translate-x-6' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {autoLockError && (
+                      <div className="session-row-enter rounded-lg border border-red-500/35 bg-red-500/10 px-3 py-2 text-xs text-red-200" role="alert">
+                        {autoLockError}
+                      </div>
+                    )}
+
+                    <div className="space-y-2.5 pt-1">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <label htmlFor="autolock-timeout-slider" className="text-slate-300 font-medium">
+                          Lock after
+                        </label>
+                        <div className="flex items-center gap-2">
+                          {autoLockBusy && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
+                          {!autoLockBusy && autoLockSaved && (
+                            <span className="text-[11px] font-medium text-emerald-400">Saved</span>
+                          )}
+                          <span
+                            className={`font-mono text-xs font-semibold tabular-nums ${
+                              autoLockSeconds > 0 ? 'text-cyan-300' : 'text-slate-500'
+                            }`}
+                          >
+                            {autoLockSeconds > 0
+                              ? formatAutoLockDuration(
+                                  AUTO_LOCK_STEPS[autoLockStepDraft] ?? autoLockSeconds
+                                )
+                              : 'Off'}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="py-1">
+                        <input
+                          id="autolock-timeout-slider"
+                          type="range"
+                          min={0}
+                          max={AUTO_LOCK_STEPS.length - 1}
+                          step={1}
+                          value={autoLockStepDraft}
+                          disabled={autoLockBusy}
+                          aria-valuetext={formatAutoLockDuration(
+                            AUTO_LOCK_STEPS[autoLockStepDraft] ?? AUTO_LOCK_DEFAULT_SECONDS
+                          )}
+                          onChange={(e) => {
+                            const idx = Number(e.target.value);
+                            setAutoLockStepDraft(idx);
+                          }}
+                          onMouseUp={() => {
+                            const nextVal = AUTO_LOCK_STEPS[autoLockStepDraft];
+                            if (nextVal && nextVal !== autoLockSeconds) {
+                              void persistAutoLockSeconds(nextVal);
+                            }
+                          }}
+                          onTouchEnd={() => {
+                            const nextVal = AUTO_LOCK_STEPS[autoLockStepDraft];
+                            if (nextVal && nextVal !== autoLockSeconds) {
+                              void persistAutoLockSeconds(nextVal);
+                            }
+                          }}
+                          onKeyUp={(e) => {
+                            if (
+                              ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(
+                                e.key
+                              )
+                            ) {
+                              const nextVal = AUTO_LOCK_STEPS[autoLockStepDraft];
+                              if (nextVal && nextVal !== autoLockSeconds) {
+                                void persistAutoLockSeconds(nextVal);
+                              }
+                            }
+                          }}
+                          className="autolock-slider"
+                          style={
+                            {
+                              '--slider-pct': `${(autoLockStepDraft / (AUTO_LOCK_STEPS.length - 1)) * 100}%`,
+                            } as CSSProperties
+                          }
+                        />
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] font-mono text-slate-500 select-none">
+                        <span>30s</span>
+                        <span>2m</span>
+                        <span>10m</span>
+                        <span>30m</span>
+                        <span>2h</span>
+                      </div>
+
+                      {!hasAnyProtection && (
+                        <p className="text-[11px] text-amber-300/90 leading-relaxed pt-0.5">
+                          Tip: Set a secondary password or 2FA code above to enforce auto-lock.
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>

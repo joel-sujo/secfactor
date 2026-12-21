@@ -80,6 +80,16 @@ service cloud.firestore {
       );
     }
 
+    function isValidAutoLockSeconds(data) {
+      return !('autoLockSeconds' in data) || (
+        data.autoLockSeconds is number
+        && (
+          data.autoLockSeconds == 0
+          || (data.autoLockSeconds >= 30 && data.autoLockSeconds <= 7200)
+        )
+      );
+    }
+
     function isValidUserProfile(data, userId) {
       return data.uid is string
         && data.uid == userId
@@ -95,6 +105,7 @@ service cloud.firestore {
         && data.photoURL.size() <= 500
         && isValidSecondaryPin(data)
         && isValidSecondaryTotp(data)
+        && isValidAutoLockSeconds(data)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -233,6 +244,8 @@ service cloud.firestore {
           || incoming().diff(existing()).affectedKeys().hasOnly(['secondaryPinHash', 'secondaryPinSalt', 'updatedAt'])
           // Action: Enable or disable secondary 30s 6-digit 2FA protection
           || incoming().diff(existing()).affectedKeys().hasOnly(['secondaryTotpSecret', 'secondaryTotpEnabled', 'updatedAt'])
+          // Action: Update inactivity auto-lock timeout
+          || incoming().diff(existing()).affectedKeys().hasOnly(['autoLockSeconds', 'updatedAt'])
         );
 
       allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);

@@ -10,6 +10,47 @@ export const SECONDARY_PIN_MIN = PIN_MIN_DIGITS;
 export const SECONDARY_PIN_MAX = PIN_MAX_DIGITS;
 export const SECONDARY_TOTP_DIGITS = 6;
 export const SECONDARY_TOTP_PERIOD = 30;
+export const AUTO_LOCK_MIN_SECONDS = 30;
+export const AUTO_LOCK_MAX_SECONDS = 7200;
+export const AUTO_LOCK_DEFAULT_SECONDS = 300;
+export const AUTO_LOCK_STEPS = [
+  30, 45, 60, 90, 120, 180, 300, 600, 900, 1200, 1800, 2700, 3600, 5400, 7200,
+] as const;
+
+export function sanitizeAutoLockSeconds(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return 0;
+  const rounded = Math.round(value);
+  if (rounded <= 0) return 0;
+  return Math.min(AUTO_LOCK_MAX_SECONDS, Math.max(AUTO_LOCK_MIN_SECONDS, rounded));
+}
+
+export function autoLockSecondsToStep(seconds: number): number {
+  const safe = seconds > 0 ? sanitizeAutoLockSeconds(seconds) : AUTO_LOCK_DEFAULT_SECONDS;
+  let bestIdx = 0;
+  let bestDiff = Math.abs(AUTO_LOCK_STEPS[0] - safe);
+  for (let i = 1; i < AUTO_LOCK_STEPS.length; i++) {
+    const diff = Math.abs(AUTO_LOCK_STEPS[i] - safe);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+export function formatAutoLockDuration(seconds: number): string {
+  const safe = sanitizeAutoLockSeconds(seconds);
+  if (safe === 0) return 'Off';
+  if (safe < 60) return `${safe} sec`;
+  if (safe < 3600) {
+    const mins = Math.floor(safe / 60);
+    const rem = safe % 60;
+    return rem > 0 ? `${mins}m ${rem}s` : `${mins} min`;
+  }
+  const hrs = Math.floor(safe / 3600);
+  const remMins = Math.round((safe % 3600) / 60);
+  return remMins > 0 ? `${hrs}h ${remMins}m` : `${hrs} hr`;
+}
 
 function bytesToBase64(bytes: Uint8Array): string {
   let binary = '';

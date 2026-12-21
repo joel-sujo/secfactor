@@ -82,9 +82,11 @@ import { SignInView } from './components/SignInView';
 import {
   clearSessionUnlocked,
   computeSecondaryUnlockToken,
+  formatAutoLockDuration,
   hashSecondaryPin,
   isSessionUnlockedForToken,
   markSessionUnlockedForToken,
+  sanitizeAutoLockSeconds,
 } from './lib/secondaryPassword';
 import {
   captureSessionBinding,
@@ -125,6 +127,7 @@ function SecfactorApp() {
   const [secondaryPinSalt, setSecondaryPinSalt] = useState('');
   const [secondaryTotpSecret, setSecondaryTotpSecret] = useState('');
   const [secondaryTotpEnabled, setSecondaryTotpEnabled] = useState(false);
+  const [autoLockSeconds, setAutoLockSeconds] = useState(0);
   const [unlockToken, setUnlockToken] = useState('');
   const [vaultUnlocked, setVaultUnlocked] = useState(false);
   const [currentSessionId, setCurrentSessionId] = useState('');
@@ -203,6 +206,7 @@ function SecfactorApp() {
       setSecondaryPinSalt('');
       setSecondaryTotpSecret('');
       setSecondaryTotpEnabled(false);
+      setAutoLockSeconds(0);
       setUnlockToken('');
       setVaultUnlocked(false);
       setCurrentSessionId('');
@@ -244,6 +248,7 @@ function SecfactorApp() {
         let nextSalt = '';
         let nextTotpSecret = '';
         let nextTotpEnabled = false;
+        let nextAutoLockSeconds = 0;
         if (!snap.exists()) {
           await setDoc(userRef, {
             uid,
@@ -260,6 +265,7 @@ function SecfactorApp() {
           nextTotpSecret =
             typeof existing.secondaryTotpSecret === 'string' ? existing.secondaryTotpSecret : '';
           nextTotpEnabled = Boolean(existing.secondaryTotpEnabled && nextTotpSecret);
+          nextAutoLockSeconds = sanitizeAutoLockSeconds(existing.autoLockSeconds);
           if (
             existing.displayName !== safeName ||
             existing.photoURL !== safePhoto ||
@@ -376,6 +382,7 @@ function SecfactorApp() {
           setSecondaryPinSalt(nextSalt);
           setSecondaryTotpSecret(nextTotpSecret);
           setSecondaryTotpEnabled(nextTotpEnabled);
+          setAutoLockSeconds(nextAutoLockSeconds);
           setUnlockToken(nextToken);
           setVaultUnlocked(!nextToken || isSessionUnlockedForToken(uid, nextToken));
           setProfileReady(true);
@@ -921,17 +928,137 @@ function SecfactorApp() {
     showToast('Secondary 2FA disabled', 'info');
   };
 
-  const handleLockVault = () => {
+  const handleSaveAutoLockSeconds = async (seconds: number) => {
+    if (!uid) throw new Error('Not signed in.');
+    const safeSeconds = sanitizeAutoLockSeconds(seconds);
+    if (safeSeconds === autoLockSeconds) return;
+    await updateDoc(doc(db, 'users', uid), {
+      autoLockSeconds: safeSeconds,
+      updatedAt: serverTimestamp(),
+    });
+    setAutoLockSeconds(safeSeconds);
+    showToast(
+      safeSeconds > 0
+        ? `Auto-lock set to ${formatAutoLockDuration(safeSeconds)}`
+        : 'Auto-lock turned off',
+      'info'
+    );
+  };
+
+  const handleLockVault = useCallback(
+    (reason?: 'inactivity') => {
+      const hasProtection =
+        Boolean(secondaryPinHash && secondaryPinSalt) ||
+        Boolean(secondaryTotpEnabled && secondaryTotpSecret);
+      if (!uid || !hasProtection) return;
+      clearSessionUnlocked(uid);
+      setAccounts([]);
+      setPasswords([]);
+      setCodes({});
+      setAccountModalOpen(false);
+      setPasswordModalOpen(false);
+      setQrAccount(null);
+      setBackupOpen(false);
+      setAccountSettingsOpen(false);
+      setDeleteTarget(null);
+      setDeletePasswordTarget(null);
+      setConfirmDeleteTotpId(null);
+      setConfirmDeletePwId(null);
+      setVaultUnlocked(false);
+      if (reason === 'inactivity') {
+        showToast('Vault locked after inactivity', 'info');
+      }
+    },
+    [uid, secondaryPinHash, secondaryPinSalt, secondaryTotpEnabled, secondaryTotpSecret]
+  );
+
+  // Automatic vault lock after user-configured inactivity timeout (30s to 2h)
+  const lastActivityRef = useRef<number>(Date.now());
+  useEffect(() => {
     const hasProtection =
       Boolean(secondaryPinHash && secondaryPinSalt) ||
       Boolean(secondaryTotpEnabled && secondaryTotpSecret);
-    if (!uid || !hasProtection) return;
-    clearSessionUnlocked(uid);
-    setAccounts([]);
-    setPasswords([]);
-    setCodes({});
-    setVaultUnlocked(false);
-  };
+    if (!authReady || !uid || !profileReady || !vaultUnlocked || !hasProtection || autoLockSeconds <= 0) {
+      return;
+    }
+
+    const timeoutMs = autoLockSeconds * 1000;
+    lastActivityRef.current = Date.now();
+    let timerId: number | null = null;
+    let lastResetMs = Date.now();
+
+    const clearTimer = () => {
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+    };
+
+    const scheduleCheck = () => {
+      clearTimer();
+      const elapsed = Date.now() - lastActivityRef.current;
+      const remaining = timeoutMs - elapsed;
+      if (remaining <= 0) {
+        handleLockVault('inactivity');
+        return;
+      }
+      timerId = window.setTimeout(() => {
+        if (Date.now() - lastActivityRef.current >= timeoutMs) {
+          handleLockVault('inactivity');
+        } else {
+          scheduleCheck();
+        }
+      }, Math.min(remaining, 2147483647));
+    };
+
+    const onActivity = () => {
+      const nowMs = Date.now();
+      // Ignore spam while keeping exact inactivity window accurate
+      if (nowMs - lastResetMs < 1000) return;
+      lastResetMs = nowMs;
+      lastActivityRef.current = nowMs;
+      scheduleCheck();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (Date.now() - lastActivityRef.current >= timeoutMs) {
+          handleLockVault('inactivity');
+        } else {
+          scheduleCheck();
+        }
+      }
+    };
+
+    const events: (keyof WindowEventMap)[] = [
+      'pointerdown',
+      'keydown',
+      'mousemove',
+      'scroll',
+      'touchstart',
+      'wheel',
+    ];
+    events.forEach((evt) => window.addEventListener(evt, onActivity, { passive: true }));
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    scheduleCheck();
+
+    return () => {
+      clearTimer();
+      events.forEach((evt) => window.removeEventListener(evt, onActivity));
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [
+    authReady,
+    uid,
+    profileReady,
+    vaultUnlocked,
+    secondaryPinHash,
+    secondaryPinSalt,
+    secondaryTotpEnabled,
+    secondaryTotpSecret,
+    autoLockSeconds,
+    handleLockVault,
+  ]);
 
   const handleDeleteAccount = async () => {
     const current = auth.currentUser;
@@ -1917,6 +2044,7 @@ function SecfactorApp() {
               secondaryPinSalt={secondaryPinSalt}
               secondaryTotpSecret={secondaryTotpSecret}
               secondaryTotpEnabled={secondaryTotpEnabled}
+              autoLockSeconds={autoLockSeconds}
               currentSessionId={currentSessionId}
               sessions={sessions}
               loadingSessions={loadingSessions}
@@ -1937,7 +2065,8 @@ function SecfactorApp() {
               onRemoveSecondaryPin={handleRemoveSecondaryPin}
               onEnableSecondaryTotp={handleEnableSecondaryTotp}
               onDisableSecondaryTotp={handleDisableSecondaryTotp}
-              onLockVault={handleLockVault}
+              onSaveAutoLockSeconds={handleSaveAutoLockSeconds}
+              onLockVault={() => handleLockVault()}
               onDeleteAccount={handleDeleteAccount}
               onSignOut={handleSignOut}
             />
@@ -2259,6 +2388,7 @@ function SecfactorApp() {
             secondaryPinSalt={secondaryPinSalt}
             secondaryTotpSecret={secondaryTotpSecret}
             secondaryTotpEnabled={secondaryTotpEnabled}
+            autoLockSeconds={autoLockSeconds}
             currentSessionId={currentSessionId}
             sessions={sessions}
             loadingSessions={loadingSessions}
@@ -2271,7 +2401,8 @@ function SecfactorApp() {
             onRemoveSecondaryPin={handleRemoveSecondaryPin}
             onEnableSecondaryTotp={handleEnableSecondaryTotp}
             onDisableSecondaryTotp={handleDisableSecondaryTotp}
-            onLockVault={handleLockVault}
+            onSaveAutoLockSeconds={handleSaveAutoLockSeconds}
+            onLockVault={() => handleLockVault()}
             onDeleteAccount={handleDeleteAccount}
             onSignOut={handleSignOut}
           />

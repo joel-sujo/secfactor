@@ -13,6 +13,7 @@ export interface UserProfile {
   secondaryPinSalt?: string;
   secondaryTotpSecret?: string;
   secondaryTotpEnabled?: boolean;
+  autoLockSeconds?: number;
   createdAt: Timestamp;
   updatedAt: Timestamp;
 }

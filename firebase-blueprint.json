@@ -50,6 +50,10 @@
           "type": "boolean",
           "description": "Whether secondary 30s 6-digit TOTP protection is currently enabled."
         },
+        "autoLockSeconds": {
+          "type": "number",
+          "description": "Optional inactivity auto-lock timeout in seconds (0 to disable, or 30 to 7200 seconds / 2 hours)."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",
