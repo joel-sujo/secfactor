@@ -1,3 +1,3 @@
 secfactor
 
-2fa-app
+2fa and password manager app
