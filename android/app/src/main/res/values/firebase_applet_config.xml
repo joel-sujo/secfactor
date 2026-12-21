@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="firebase_project_id" translatable="false">gen-lang-client-0654627592</string>
+    <string name="firebase_api_key" translatable="false">AIzaSyA7dSF3I7KvQDG4PJxbVBijE_XR5mDPKjQ</string>
+    <string name="firebase_app_id" translatable="false">1:816892502533:web:87f42808eb3706c0bcf26c</string>
+    <string name="firebase_storage_bucket" translatable="false">gen-lang-client-0654627592.firebasestorage.app</string>
+    <string name="firebase_messaging_sender_id" translatable="false">816892502533</string>
+    <string name="firebase_firestore_database_id" translatable="false">ai-studio-secfactor-799dfd09-a2f8-4913-ae84-dee218d868c8</string>
+    <string name="google_web_client_id" translatable="false">816892502533-g10n79s4jk940a6imfuhjvgevsdkauhj.apps.googleusercontent.com</string>
+</resources>

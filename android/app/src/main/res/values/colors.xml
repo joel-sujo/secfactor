@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="secfactor_bg">#08101E</color>
+    <color name="secfactor_surface">#0E192D</color>
+    <color name="secfactor_cyan">#06B6D4</color>
+    <color name="secfactor_sky">#0EA5E9</color>
+    <color name="secfactor_emerald">#10B981</color>
+</resources>
