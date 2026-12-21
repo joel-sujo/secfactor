@@ -1,4 +1,4 @@
-import { Eye, EyeOff, RefreshCw, X } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, RefreshCw, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { PasswordEntry, PasswordEntryInput } from '../types';
 import {
@@ -14,6 +14,7 @@ import {
 interface PasswordModalProps {
   open: boolean;
   editingEntry: PasswordEntry | null;
+  inline?: boolean;
   onClose: () => void;
   onSave: (input: PasswordEntryInput, existingId?: string) => Promise<void>;
 }
@@ -21,6 +22,7 @@ interface PasswordModalProps {
 export function PasswordModal({
   open,
   editingEntry,
+  inline = false,
   onClose,
   onSave,
 }: PasswordModalProps) {
@@ -102,21 +104,29 @@ export function PasswordModal({
     }
   };
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end min-[800px]:items-center justify-center bg-black/70 backdrop-blur-sm min-[800px]:p-4 backdrop-fade-enter"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="pw-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div className="w-full min-[800px]:max-w-lg rounded-t-3xl min-[800px]:rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden mobile-sheet-enter">
-        <div className="flex justify-center pt-2.5 pb-1 min-[800px]:hidden shrink-0" aria-hidden="true">
-          <div className="h-1.5 w-10 rounded-full bg-slate-700/80" />
-        </div>
-        <div className="flex items-center justify-between gap-4 px-5 min-[800px]:px-6 py-3.5 min-[800px]:py-4 border-b border-slate-800 shrink-0">
+  const contentInner = (
+    <>
+      {inline ? (
+        <header className="sticky top-0 z-20 flex items-center gap-2 border-b border-slate-800/80 bg-[#08101e]/95 backdrop-blur-md px-2 py-1.5 pt-[calc(0.375rem+env(safe-area-inset-top))] shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-200 hover:bg-slate-800/70 active:scale-95 transition-all shrink-0"
+            aria-label="Back"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <div className="min-w-0 flex-1 pr-2">
+            <h2 id="pw-modal-title" className="text-base font-semibold text-white truncate">
+              {editingEntry ? 'Edit Password' : 'Add Password'}
+            </h2>
+            <p className="text-[11px] text-slate-400 truncate">
+              {editingEntry ? editingEntry.title : 'Synced privately to your vault'}
+            </p>
+          </div>
+        </header>
+      ) : (
+        <div className="flex items-center justify-between gap-4 px-6 py-4 border-b border-slate-800 shrink-0">
           <div>
             <h2 id="pw-modal-title" className="text-lg font-semibold text-white">
               {editingEntry ? 'Edit Password' : 'Add Password'}
@@ -128,14 +138,15 @@ export function PasswordModal({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] min-w-[44px] min-[800px]:min-h-0 min-[800px]:min-w-0 min-[800px]:h-9 min-[800px]:w-9 inline-flex items-center justify-center rounded-xl min-[800px]:rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 active:scale-95 transition-all"
+            className="h-9 w-9 inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 active:scale-95 transition-all"
             aria-label="Close modal"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
+      )}
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="p-5 min-[800px]:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] min-[800px]:pb-6 space-y-4 overflow-y-auto touch-scroll">
+      <form onSubmit={(e) => void handleSubmit(e)} className={inline ? 'flex-1 px-3.5 pt-4 pb-[calc(2rem+env(safe-area-inset-bottom))] space-y-4' : 'p-6 space-y-4 overflow-y-auto touch-scroll'}>
           {error && (
             <div
               role="alert"
@@ -331,7 +342,33 @@ export function PasswordModal({
               {saving ? 'Saving…' : editingEntry ? 'Save Changes' : 'Save Password'}
             </button>
           </div>
-        </form>
+      </form>
+    </>
+  );
+
+  if (inline) {
+    return (
+      <section
+        aria-labelledby="pw-modal-title"
+        className="min-h-[100dvh] w-full bg-[#08101e] flex flex-col mobile-page-enter"
+      >
+        {contentInner}
+      </section>
+    );
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 backdrop-fade-enter"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pw-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-lg rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl max-h-[92dvh] flex flex-col overflow-hidden">
+        {contentInner}
       </div>
     </div>
   );

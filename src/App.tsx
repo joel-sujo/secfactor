@@ -32,7 +32,6 @@ import {
   LayoutGrid,
   List,
   LogOut,
-  Menu,
   Pin,
   Plus,
   QrCode,
@@ -95,6 +94,7 @@ import {
   getStoredSessionRecord,
   setStoredSessionRecord,
 } from './lib/sessions';
+import { useIsMobile } from './lib/useIsMobile';
 
 type FilterKey = 'all' | 'pinned' | (typeof DEFAULT_CATEGORIES)[number];
 
@@ -166,6 +166,13 @@ function SecfactorApp() {
   const [copiedPasswordKey, setCopiedPasswordKey] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [asyncError, setAsyncError] = useState<Error | null>(null);
+
+  const isMobile = useIsMobile();
+  const [confirmDeleteTotpId, setConfirmDeleteTotpId] = useState<string | null>(null);
+  const [deletingTotpId, setDeletingTotpId] = useState<string | null>(null);
+  const [confirmDeletePwId, setConfirmDeletePwId] = useState<string | null>(null);
+  const [deletingPwId, setDeletingPwId] = useState<string | null>(null);
+  const savedScrollRef = useRef(0);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -1227,16 +1234,50 @@ function SecfactorApp() {
   };
 
   const openAddModal = (tab: 'manual' | 'qr' | 'uri' = 'manual') => {
+    if (isMobile) savedScrollRef.current = window.scrollY;
+    setConfirmDeleteTotpId(null);
+    setConfirmDeletePwId(null);
     setEditingAccount(null);
     setAccountModalTab(tab);
     setAccountModalOpen(true);
     setMobileMenuOpen(false);
+    if (isMobile) window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const openAddPasswordModal = () => {
+    if (isMobile) savedScrollRef.current = window.scrollY;
+    setConfirmDeleteTotpId(null);
+    setConfirmDeletePwId(null);
     setEditingPassword(null);
     setPasswordModalOpen(true);
     setMobileMenuOpen(false);
+    if (isMobile) window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const restoreMobileScroll = () => {
+    if (!isMobile) return;
+    const y = savedScrollRef.current;
+    window.requestAnimationFrame(() => window.scrollTo({ top: y, behavior: 'auto' }));
+  };
+
+  const handleInlineDeleteTotpConfirm = async (account: TotpAccount) => {
+    setDeletingTotpId(account.id);
+    try {
+      await handleDeleteConfirm(account);
+      setConfirmDeleteTotpId(null);
+    } finally {
+      setDeletingTotpId(null);
+    }
+  };
+
+  const handleInlineDeletePwConfirm = async (entry: PasswordEntry) => {
+    setDeletingPwId(entry.id);
+    try {
+      await handleDeletePasswordConfirm(entry);
+      setConfirmDeletePwId(null);
+    } finally {
+      setDeletingPwId(null);
+    }
   };
 
   const activeItems = activeSection === 'totp' ? accounts : passwords;
@@ -1566,8 +1607,87 @@ function SecfactorApp() {
     </div>
   );
 
-  const viewTitle =
-    filter === 'all'
+  const isMobileAccountTab = isMobile && accountSettingsOpen;
+  const isMobileInlineSubView =
+    isMobile && (accountModalOpen || passwordModalOpen || Boolean(qrAccount) || backupOpen);
+
+  const toastNode = toast && (
+    <div
+      role="status"
+      className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] min-[800px]:bottom-5 left-4 right-4 min-[800px]:left-auto min-[800px]:right-5 z-50 inline-flex items-center justify-center min-[800px]:justify-start gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-lg border mobile-sheet-enter ${
+        toast.tone === 'error'
+          ? 'bg-red-950/95 border-red-700/60 text-red-200'
+          : toast.tone === 'info'
+            ? 'bg-[#12223d] border-slate-700 text-slate-100'
+            : 'bg-[#0f2428] border-emerald-500/35 text-emerald-200'
+      }`}
+    >
+      {toast.tone === 'success' && <Check className="h-4 w-4 text-emerald-400" />}
+      {toast.message}
+    </div>
+  );
+
+  // Full-page inline mobile sub-views (< 800px) — zero popup backdrops
+  if (isMobileInlineSubView) {
+    return (
+      <div className="min-h-[100dvh] bg-[#08101e] text-slate-100 flex flex-col overflow-x-clip">
+        {accountModalOpen && (
+          <AccountModal
+            open={accountModalOpen}
+            inline
+            initialTab={accountModalTab}
+            editingAccount={editingAccount}
+            onClose={() => {
+              setAccountModalOpen(false);
+              setEditingAccount(null);
+              restoreMobileScroll();
+            }}
+            onSave={handleSaveAccount}
+          />
+        )}
+        {passwordModalOpen && (
+          <PasswordModal
+            open={passwordModalOpen}
+            inline
+            editingEntry={editingPassword}
+            onClose={() => {
+              setPasswordModalOpen(false);
+              setEditingPassword(null);
+              restoreMobileScroll();
+            }}
+            onSave={handleSavePassword}
+          />
+        )}
+        {qrAccount && (
+          <QrExportModal
+            account={qrAccount}
+            inline
+            onClose={() => {
+              setQrAccount(null);
+              restoreMobileScroll();
+            }}
+          />
+        )}
+        {backupOpen && (
+          <BackupModal
+            open={backupOpen}
+            inline
+            accounts={accounts}
+            onClose={() => {
+              setBackupOpen(false);
+              restoreMobileScroll();
+            }}
+            onImportAccounts={handleImportAccounts}
+          />
+        )}
+        {toastNode}
+      </div>
+    );
+  }
+
+  const viewTitle = isMobileAccountTab
+    ? 'Account Center'
+    : filter === 'all'
       ? activeSection === 'totp'
         ? 'All Accounts'
         : 'Passwords'
@@ -1584,51 +1704,32 @@ function SecfactorApp() {
         {sidebarContent}
       </aside>
 
-      {/* Mobile Drawer (< 800px) */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-40 min-[800px]:hidden flex">
-          <div
-            className="fixed inset-0 bg-black/65 backdrop-blur-xs backdrop-fade-enter"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="relative z-10 w-72 max-w-[85vw] h-[100dvh] bg-[#0a1324] border-r border-slate-800 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] overflow-y-auto touch-scroll mobile-drawer-enter">
-            {sidebarContent}
-          </aside>
-        </div>
-      )}
-
       {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top bar */}
+        {/* Top bar (compact <= 54px on mobile for 15% sticky chrome cap) */}
         <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#08101e]/95 backdrop-blur-md pt-[env(safe-area-inset-top)]">
-          <div className="flex items-center justify-between gap-2.5 min-[800px]:gap-3 px-3.5 min-[800px]:px-8 py-2.5 min-[800px]:py-4">
+          <div className="flex items-center justify-between gap-2.5 min-[800px]:gap-3 px-4 min-[800px]:px-8 py-2 min-[800px]:py-4 min-h-[52px]">
             <div className="flex items-center gap-2 min-[800px]:gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                className="min-[800px]:hidden min-h-[44px] min-w-[44px] -ml-1.5 inline-flex items-center justify-center rounded-xl text-slate-300 hover:bg-slate-800 active:scale-95 transition-all shrink-0"
-                aria-label="Open menu"
-              >
-                <Menu className="h-5 w-5" />
-              </button>
               <div className="min-w-0">
-                <h1 className="text-base min-[800px]:text-xl font-semibold text-white truncate">
+                <h1 className="text-[17px] min-[800px]:text-xl font-semibold text-white truncate leading-tight">
                   {viewTitle}
                 </h1>
-                <p className="text-[11px] min-[800px]:text-xs text-slate-400 truncate">
-                  {activeSection === 'totp' ? (
-                    <>
-                      {accounts.length} account{accounts.length === 1 ? '' : 's'} · 30s cycle{' '}
-                      <span className="font-mono tabular-nums text-slate-300">
-                        {globalProgress.remainingInt}s
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      {passwords.length} password{passwords.length === 1 ? '' : 's'} saved
-                    </>
-                  )}
-                </p>
+                {!isMobileAccountTab && (
+                  <p className="text-[11px] min-[800px]:text-xs text-slate-400 truncate mt-0.5">
+                    {activeSection === 'totp' ? (
+                      <>
+                        {accounts.length} account{accounts.length === 1 ? '' : 's'} · 30s cycle{' '}
+                        <span className="font-mono tabular-nums text-slate-300">
+                          {globalProgress.remainingInt}s
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        {passwords.length} password{passwords.length === 1 ? '' : 's'} saved
+                      </>
+                    )}
+                  </p>
+                )}
               </div>
             </div>
 
@@ -1677,36 +1778,40 @@ function SecfactorApp() {
               </div>
 
               {/* Hide toggle (mobile quick action < 800px) */}
-              <button
-                type="button"
-                onClick={() => setPrivacyBlur((prev) => !prev)}
-                className={`min-[800px]:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl border active:scale-95 transition-all shrink-0 ${
-                  privacyBlur
-                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                    : 'border-slate-800 bg-[#0e192d] text-slate-300'
-                }`}
-                aria-label={privacyBlur ? 'Show secrets' : 'Hide secrets'}
-              >
-                {privacyBlur ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </button>
+              {!isMobileAccountTab && (
+                <button
+                  type="button"
+                  onClick={() => setPrivacyBlur((prev) => !prev)}
+                  className={`min-[800px]:hidden min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-xl border active:scale-95 transition-all shrink-0 ${
+                    privacyBlur
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                      : 'border-slate-800 bg-[#0e192d] text-slate-300'
+                  }`}
+                  aria-label={privacyBlur ? 'Show secrets' : 'Hide secrets'}
+                >
+                  {privacyBlur ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              )}
 
               {/* Primary Add Button */}
-              <button
-                type="button"
-                onClick={() => (activeSection === 'totp' ? openAddModal('manual') : openAddPasswordModal())}
-                className="inline-flex items-center gap-1.5 min-[800px]:gap-2 rounded-xl bg-sky-500 px-3 min-[800px]:px-4 min-h-[44px] min-[800px]:min-h-0 min-[800px]:h-10 text-sm font-semibold text-slate-950 hover:bg-sky-400 active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
-              >
-                <Plus className="h-4 w-4" />
-                <span className="hidden min-[800px]:inline">
-                  {activeSection === 'totp' ? 'Add Account' : 'Add Password'}
-                </span>
-                <span className="min-[800px]:hidden">Add</span>
-              </button>
+              {!isMobileAccountTab && (
+                <button
+                  type="button"
+                  onClick={() => (activeSection === 'totp' ? openAddModal('manual') : openAddPasswordModal())}
+                  className="inline-flex items-center gap-1.5 min-[800px]:gap-2 rounded-xl bg-sky-500 px-3 min-[800px]:px-4 min-h-[40px] min-[800px]:h-10 text-sm font-semibold text-slate-950 hover:bg-sky-400 active:scale-[0.97] transition-all whitespace-nowrap shrink-0"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span className="hidden min-[800px]:inline">
+                    {activeSection === 'totp' ? 'Add Account' : 'Add Password'}
+                  </span>
+                  <span className="min-[800px]:hidden">Add</span>
+                </button>
+              )}
             </div>
           </div>
 
           {/* Subtle global 30s rotation bar (visible on 2FA section) */}
-          {activeSection === 'totp' && (
+          {activeSection === 'totp' && !isMobileAccountTab && (
             <div className="h-[2px] w-full bg-slate-900 overflow-hidden">
               <div
                 className="h-full origin-left transition-transform duration-200 ease-linear"
@@ -1724,7 +1829,8 @@ function SecfactorApp() {
           )}
         </header>
 
-        {/* Mobile Toolbar: Search + clear + layout toggle (< 800px) */}
+        {/* Mobile Toolbar: Search + clear + density toggle (< 800px, hidden on Account tab) */}
+        {!isMobileAccountTab && (
         <div className="min-[800px]:hidden px-3.5 pt-3 space-y-2.5">
           <div className="flex items-center gap-2">
             <div className="relative flex-1 min-w-0">
@@ -1798,9 +1904,46 @@ function SecfactorApp() {
             })}
           </div>
         </div>
+        )}
 
-        {/* Vault Viewport */}
-        <main className="flex-1 px-3.5 min-[800px]:px-8 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] min-[800px]:py-8">
+        {/* Vault Viewport (or inline Account Center tab on mobile) */}
+        {isMobileAccountTab ? (
+          <main className="flex-1 flex flex-col">
+            <AccountSettingsModal
+              open
+              inline
+              user={auth.currentUser || user}
+              secondaryPinHash={secondaryPinHash}
+              secondaryPinSalt={secondaryPinSalt}
+              secondaryTotpSecret={secondaryTotpSecret}
+              secondaryTotpEnabled={secondaryTotpEnabled}
+              currentSessionId={currentSessionId}
+              sessions={sessions}
+              loadingSessions={loadingSessions}
+              privacyBlur={privacyBlur}
+              onTogglePrivacy={() => setPrivacyBlur((prev) => !prev)}
+              onOpenQrScan={() => openAddModal('qr')}
+              onOpenBackup={() => {
+                if (isMobile) savedScrollRef.current = window.scrollY;
+                setBackupOpen(true);
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }}
+              onRevokeSession={handleRevokeSession}
+              onRevokeOtherSessions={handleRevokeOtherSessions}
+              onDeleteSessionRecord={handleDeleteSessionRecord}
+              onClose={() => setAccountSettingsOpen(false)}
+              onUserUpdated={() => setUserRefreshTick((t) => t + 1)}
+              onSaveSecondaryPin={handleSaveSecondaryPin}
+              onRemoveSecondaryPin={handleRemoveSecondaryPin}
+              onEnableSecondaryTotp={handleEnableSecondaryTotp}
+              onDisableSecondaryTotp={handleDisableSecondaryTotp}
+              onLockVault={handleLockVault}
+              onDeleteAccount={handleDeleteAccount}
+              onSignOut={handleSignOut}
+            />
+          </main>
+        ) : (
+        <main key={isMobile ? activeSection : 'vault'} className={`flex-1 px-3.5 min-[800px]:px-8 pt-3.5 pb-[calc(6rem+env(safe-area-inset-bottom))] min-[800px]:py-8 ${isMobile ? 'mobile-tab-enter' : ''}`}>
           {activeSection === 'passwords' ? (
             loadingPasswords ? (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
@@ -1847,6 +1990,36 @@ function SecfactorApp() {
                 >
                   Reset filters
                 </button>
+              </div>
+            ) : isMobile ? (
+              <div className="mobile-grouped-list">
+                {filteredPasswords.map((entry) => (
+                  <PasswordCard
+                    key={entry.id}
+                    entry={entry}
+                    layout={layout}
+                    isMobile
+                    privacyBlur={privacyBlur}
+                    copiedKey={copiedPasswordKey}
+                    confirmingDelete={confirmDeletePwId === entry.id}
+                    deleting={deletingPwId === entry.id}
+                    onCopy={(item, field, val) => void handleCopyPasswordField(item, field, val)}
+                    onTogglePin={(item) => void handleTogglePasswordPin(item)}
+                    onEdit={(item) => {
+                      savedScrollRef.current = window.scrollY;
+                      setConfirmDeletePwId(null);
+                      setEditingPassword(item);
+                      setPasswordModalOpen(true);
+                      window.scrollTo({ top: 0, behavior: 'auto' });
+                    }}
+                    onDelete={(item) => {
+                      setConfirmDeleteTotpId(null);
+                      setConfirmDeletePwId((cur) => (cur === item.id ? null : item.id));
+                    }}
+                    onCancelDelete={() => setConfirmDeletePwId(null)}
+                    onConfirmDelete={(item) => void handleInlineDeletePwConfirm(item)}
+                  />
+                ))}
               </div>
             ) : layout === 'grid' ? (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 sm:gap-5">
@@ -1960,6 +2133,45 @@ function SecfactorApp() {
                 Reset filters
               </button>
             </div>
+          ) : isMobile ? (
+            <div className="mobile-grouped-list">
+              {filteredAccounts.map((account) => (
+                <AccountCard
+                  key={account.id}
+                  account={account}
+                  code={codes[account.id] || (account.digits === 8 ? '--------' : '------')}
+                  now={now}
+                  privacyBlur={privacyBlur}
+                  copied={copiedId === account.id}
+                  layout={layout}
+                  isMobile
+                  confirmingDelete={confirmDeleteTotpId === account.id}
+                  deleting={deletingTotpId === account.id}
+                  onCopy={(acc, c) => void handleCopyCode(acc, c)}
+                  onTogglePin={(acc) => void handleTogglePin(acc)}
+                  onShowQr={(acc) => {
+                    savedScrollRef.current = window.scrollY;
+                    setConfirmDeleteTotpId(null);
+                    setQrAccount(acc);
+                    window.scrollTo({ top: 0, behavior: 'auto' });
+                  }}
+                  onEdit={(acc) => {
+                    savedScrollRef.current = window.scrollY;
+                    setConfirmDeleteTotpId(null);
+                    setEditingAccount(acc);
+                    setAccountModalTab('manual');
+                    setAccountModalOpen(true);
+                    window.scrollTo({ top: 0, behavior: 'auto' });
+                  }}
+                  onDelete={(acc) => {
+                    setConfirmDeletePwId(null);
+                    setConfirmDeleteTotpId((cur) => (cur === acc.id ? null : acc.id));
+                  }}
+                  onCancelDelete={() => setConfirmDeleteTotpId(null)}
+                  onConfirmDelete={(acc) => void handleInlineDeleteTotpConfirm(acc)}
+                />
+              ))}
+            </div>
           ) : layout === 'grid' ? (
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
               {filteredAccounts.map((account) => (
@@ -2008,113 +2220,115 @@ function SecfactorApp() {
             </div>
           )}
         </main>
+        )}
       </div>
 
-      {/* Modals */}
-      <AccountModal
-        open={accountModalOpen}
-        initialTab={accountModalTab}
-        editingAccount={editingAccount}
-        onClose={() => {
-          setAccountModalOpen(false);
-          setEditingAccount(null);
-        }}
-        onSave={handleSaveAccount}
-      />
+      {/* Desktop Modals (>= 800px only — mobile uses inline views & inline two-step deletes) */}
+      {!isMobile && (
+        <>
+          <AccountModal
+            open={accountModalOpen}
+            initialTab={accountModalTab}
+            editingAccount={editingAccount}
+            onClose={() => {
+              setAccountModalOpen(false);
+              setEditingAccount(null);
+            }}
+            onSave={handleSaveAccount}
+          />
 
-      <QrExportModal account={qrAccount} onClose={() => setQrAccount(null)} />
+          <QrExportModal account={qrAccount} onClose={() => setQrAccount(null)} />
 
-      <BackupModal
-        open={backupOpen}
-        accounts={accounts}
-        onClose={() => setBackupOpen(false)}
-        onImportAccounts={handleImportAccounts}
-      />
+          <BackupModal
+            open={backupOpen}
+            accounts={accounts}
+            onClose={() => setBackupOpen(false)}
+            onImportAccounts={handleImportAccounts}
+          />
 
-      <DeleteModal
-        account={deleteTarget}
-        onCancel={() => setDeleteTarget(null)}
-        onConfirm={handleDeleteConfirm}
-      />
+          <DeleteModal
+            account={deleteTarget}
+            onCancel={() => setDeleteTarget(null)}
+            onConfirm={handleDeleteConfirm}
+          />
 
-      <AccountSettingsModal
-        open={accountSettingsOpen}
-        user={auth.currentUser || user}
-        secondaryPinHash={secondaryPinHash}
-        secondaryPinSalt={secondaryPinSalt}
-        secondaryTotpSecret={secondaryTotpSecret}
-        secondaryTotpEnabled={secondaryTotpEnabled}
-        currentSessionId={currentSessionId}
-        sessions={sessions}
-        loadingSessions={loadingSessions}
-        onRevokeSession={handleRevokeSession}
-        onRevokeOtherSessions={handleRevokeOtherSessions}
-        onDeleteSessionRecord={handleDeleteSessionRecord}
-        onClose={() => setAccountSettingsOpen(false)}
-        onUserUpdated={() => setUserRefreshTick((t) => t + 1)}
-        onSaveSecondaryPin={handleSaveSecondaryPin}
-        onRemoveSecondaryPin={handleRemoveSecondaryPin}
-        onEnableSecondaryTotp={handleEnableSecondaryTotp}
-        onDisableSecondaryTotp={handleDisableSecondaryTotp}
-        onLockVault={handleLockVault}
-        onDeleteAccount={handleDeleteAccount}
-        onSignOut={handleSignOut}
-      />
+          <AccountSettingsModal
+            open={accountSettingsOpen}
+            user={auth.currentUser || user}
+            secondaryPinHash={secondaryPinHash}
+            secondaryPinSalt={secondaryPinSalt}
+            secondaryTotpSecret={secondaryTotpSecret}
+            secondaryTotpEnabled={secondaryTotpEnabled}
+            currentSessionId={currentSessionId}
+            sessions={sessions}
+            loadingSessions={loadingSessions}
+            onRevokeSession={handleRevokeSession}
+            onRevokeOtherSessions={handleRevokeOtherSessions}
+            onDeleteSessionRecord={handleDeleteSessionRecord}
+            onClose={() => setAccountSettingsOpen(false)}
+            onUserUpdated={() => setUserRefreshTick((t) => t + 1)}
+            onSaveSecondaryPin={handleSaveSecondaryPin}
+            onRemoveSecondaryPin={handleRemoveSecondaryPin}
+            onEnableSecondaryTotp={handleEnableSecondaryTotp}
+            onDisableSecondaryTotp={handleDisableSecondaryTotp}
+            onLockVault={handleLockVault}
+            onDeleteAccount={handleDeleteAccount}
+            onSignOut={handleSignOut}
+          />
 
-      <PasswordModal
-        open={passwordModalOpen}
-        editingEntry={editingPassword}
-        onClose={() => {
-          setPasswordModalOpen(false);
-          setEditingPassword(null);
-        }}
-        onSave={handleSavePassword}
-      />
+          <PasswordModal
+            open={passwordModalOpen}
+            editingEntry={editingPassword}
+            onClose={() => {
+              setPasswordModalOpen(false);
+              setEditingPassword(null);
+            }}
+            onSave={handleSavePassword}
+          />
 
-      {deletePasswordTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-end min-[800px]:items-center justify-center bg-black/70 backdrop-blur-sm min-[800px]:p-4 backdrop-fade-enter"
-          role="dialog"
-          aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !deletingPassword) setDeletePasswordTarget(null);
-          }}
-        >
-          <div className="w-full min-[800px]:max-w-sm rounded-t-3xl min-[800px]:rounded-2xl bg-[#0e192d] border border-slate-700/80 p-5 min-[800px]:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] min-[800px]:pb-6 shadow-2xl space-y-4 mobile-sheet-enter">
-            <div className="flex justify-center -mt-2.5 mb-1 min-[800px]:hidden" aria-hidden="true">
-              <div className="h-1.5 w-10 rounded-full bg-slate-700/80" />
+          {deletePasswordTarget && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 backdrop-fade-enter"
+              role="dialog"
+              aria-modal="true"
+              onClick={(e) => {
+                if (e.target === e.currentTarget && !deletingPassword) setDeletePasswordTarget(null);
+              }}
+            >
+              <div className="w-full max-w-sm rounded-2xl bg-[#0e192d] border border-slate-700/80 p-6 shadow-2xl space-y-4">
+                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-500/15 text-red-400">
+                  <Trash2 className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold text-white">
+                    Remove {deletePasswordTarget.title}?
+                  </h2>
+                  <p className="mt-1.5 text-sm text-slate-400">
+                    This saved login will be permanently deleted from your synced password vault.
+                  </p>
+                </div>
+                <div className="flex items-center justify-end gap-2.5 pt-2">
+                  <button
+                    type="button"
+                    disabled={deletingPassword}
+                    onClick={() => setDeletePasswordTarget(null)}
+                    className="rounded-xl border border-slate-700 px-4 min-h-[40px] text-sm font-medium text-slate-300 hover:bg-slate-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deletingPassword}
+                    onClick={() => void handleDeletePasswordConfirm(deletePasswordTarget)}
+                    className="rounded-xl bg-red-600 px-4 min-h-[40px] text-sm font-semibold text-white hover:bg-red-500 active:scale-[0.98] disabled:opacity-50 transition-all"
+                  >
+                    {deletingPassword ? 'Removing…' : 'Remove'}
+                  </button>
+                </div>
+              </div>
             </div>
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-red-500/15 text-red-400">
-              <Trash2 className="h-5 w-5" />
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold text-white">
-                Remove {deletePasswordTarget.title}?
-              </h2>
-              <p className="mt-1.5 text-sm text-slate-400">
-                This saved login will be permanently deleted from your synced password vault.
-              </p>
-            </div>
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                disabled={deletingPassword}
-                onClick={() => setDeletePasswordTarget(null)}
-                className="rounded-xl border border-slate-700 px-4 min-h-[44px] text-sm font-medium text-slate-300 hover:bg-slate-800"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={deletingPassword}
-                onClick={() => void handleDeletePasswordConfirm(deletePasswordTarget)}
-                className="flex-1 min-[800px]:flex-none rounded-xl bg-red-600 px-4 min-h-[44px] text-sm font-semibold text-white hover:bg-red-500 active:scale-[0.98] disabled:opacity-50 transition-all"
-              >
-                {deletingPassword ? 'Removing…' : 'Remove'}
-              </button>
-            </div>
-          </div>
-        </div>
+          )}
+        </>
       )}
 
       {/* Mobile Bottom Navigation Bar (< 800px) */}
@@ -2126,12 +2340,17 @@ function SecfactorApp() {
           type="button"
           onClick={() => {
             if (typeof navigator.vibrate === 'function') navigator.vibrate(8);
+            setConfirmDeleteTotpId(null);
+            setConfirmDeletePwId(null);
+            setAccountSettingsOpen(false);
             setActiveSection('totp');
             setFilter('all');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-medium active:scale-95 transition-all ${
-            activeSection === 'totp' ? 'text-cyan-400 bg-cyan-500/10' : 'text-slate-400'
+            !isMobileAccountTab && activeSection === 'totp'
+              ? 'text-cyan-400 bg-cyan-500/10'
+              : 'text-slate-400'
           }`}
         >
           <Shield className="h-5 w-5" />
@@ -2141,12 +2360,17 @@ function SecfactorApp() {
           type="button"
           onClick={() => {
             if (typeof navigator.vibrate === 'function') navigator.vibrate(8);
+            setConfirmDeleteTotpId(null);
+            setConfirmDeletePwId(null);
+            setAccountSettingsOpen(false);
             setActiveSection('passwords');
             setFilter('all');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-medium active:scale-95 transition-all ${
-            activeSection === 'passwords' ? 'text-sky-400 bg-sky-500/10' : 'text-slate-400'
+            !isMobileAccountTab && activeSection === 'passwords'
+              ? 'text-sky-400 bg-sky-500/10'
+              : 'text-slate-400'
           }`}
         >
           <KeyRound className="h-5 w-5" />
@@ -2156,8 +2380,8 @@ function SecfactorApp() {
           type="button"
           onClick={() => {
             if (typeof navigator.vibrate === 'function') navigator.vibrate(8);
-            if (activeSection === 'totp') openAddModal('manual');
-            else openAddPasswordModal();
+            if (!isMobileAccountTab && activeSection === 'passwords') openAddPasswordModal();
+            else openAddModal('manual');
           }}
           className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-medium text-slate-300 active:scale-95 transition-all"
         >
@@ -2168,9 +2392,14 @@ function SecfactorApp() {
           type="button"
           onClick={() => {
             if (typeof navigator.vibrate === 'function') navigator.vibrate(8);
+            setConfirmDeleteTotpId(null);
+            setConfirmDeletePwId(null);
             setAccountSettingsOpen(true);
+            window.scrollTo({ top: 0, behavior: isMobileAccountTab ? 'smooth' : 'auto' });
           }}
-          className="flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-medium text-slate-400 active:scale-95 transition-all"
+          className={`flex flex-col items-center justify-center gap-0.5 min-h-[48px] rounded-xl text-[11px] font-medium active:scale-95 transition-all ${
+            isMobileAccountTab ? 'text-sky-400 bg-sky-500/10' : 'text-slate-400'
+          }`}
         >
           <UserCog className="h-5 w-5" />
           <span>Account</span>
@@ -2178,21 +2407,7 @@ function SecfactorApp() {
       </nav>
 
       {/* Subtle Toast */}
-      {toast && (
-        <div
-          role="status"
-          className={`fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] min-[800px]:bottom-5 left-4 right-4 min-[800px]:left-auto min-[800px]:right-5 z-50 inline-flex items-center justify-center min-[800px]:justify-start gap-2 rounded-xl px-4 py-2.5 text-sm font-medium shadow-lg border mobile-sheet-enter ${
-            toast.tone === 'error'
-              ? 'bg-red-950/95 border-red-700/60 text-red-200'
-              : toast.tone === 'info'
-                ? 'bg-[#12223d] border-slate-700 text-slate-100'
-                : 'bg-[#0f2428] border-emerald-500/35 text-emerald-200'
-          }`}
-        >
-          {toast.tone === 'success' && <Check className="h-4 w-4 text-emerald-400" />}
-          {toast.message}
-        </div>
-      )}
+      {toastNode}
     </div>
   );
 }

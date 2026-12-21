@@ -1925,6 +1925,316 @@
           align-items: flex-end;
           animation: fadeInFast 150ms ease-out;
         }
+        .modal-backdrop.inline-mobile-page {
+          position: static;
+          inset: auto;
+          background: var(--bg);
+          backdrop-filter: none;
+          padding: 0;
+          min-height: 100dvh;
+          align-items: stretch;
+          animation: mobilePageEnter 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .modal-backdrop.inline-mobile-page .modal-panel,
+        .modal-backdrop.inline-mobile-page .modal-panel.sm,
+        .modal-backdrop.inline-mobile-page .account-modal-panel {
+          max-width: none;
+          width: 100%;
+          min-height: 100dvh;
+          max-height: none;
+          border: none;
+          border-radius: 0;
+          box-shadow: none;
+          background: var(--bg);
+          animation: none;
+        }
+        .modal-backdrop.inline-mobile-page .modal-panel::before {
+          display: none;
+        }
+        .modal-backdrop.inline-mobile-page .modal-head {
+          position: sticky;
+          top: 0;
+          z-index: 20;
+          background: rgba(8, 16, 30, 0.95);
+          backdrop-filter: blur(12px);
+          padding: calc(6px + env(safe-area-inset-top)) 10px 6px 6px;
+          border-bottom: 1px solid var(--border);
+          flex-direction: row-reverse;
+          justify-content: flex-end;
+          align-items: center;
+          gap: 8px;
+        }
+        .modal-backdrop.inline-mobile-page .modal-head #modal-close {
+          width: 44px;
+          height: 44px;
+          border: none;
+          background: transparent;
+          color: #e2e8f0;
+          flex-shrink: 0;
+        }
+        .modal-backdrop.inline-mobile-page .modal-head #modal-close svg {
+          display: none;
+        }
+        .modal-backdrop.inline-mobile-page .modal-head #modal-close::before {
+          content: "";
+          display: block;
+          width: 20px;
+          height: 20px;
+          background: currentColor;
+          -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 19-7-7 7-7'/%3E%3Cpath d='M19 12H5'/%3E%3C/svg%3E") center/contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m12 19-7-7 7-7'/%3E%3Cpath d='M19 12H5'/%3E%3C/svg%3E") center/contain no-repeat;
+        }
+        .modal-backdrop.inline-mobile-page .modal-body {
+          overflow: visible;
+          padding: 16px 14px calc(32px + env(safe-area-inset-bottom));
+        }
+        .menu-toggle {
+          display: none !important;
+        }
+        .topbar-inner {
+          padding: 8px 14px;
+          min-height: 52px;
+        }
+        .mobile-grouped-list {
+          background: var(--surface);
+          border: 1px solid rgba(30, 41, 59, 0.78);
+          border-radius: 16px;
+          overflow: hidden;
+        }
+        .mobile-grouped-list > * + * {
+          border-top: 1px solid rgba(30, 41, 59, 0.72);
+        }
+        .m-row {
+          transition: background-color 180ms ease;
+        }
+        .m-row.confirming {
+          background: rgba(239, 68, 68, 0.06);
+        }
+        .m-row-main {
+          padding: 12px 14px;
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+        .m-row-id {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          min-width: 0;
+          flex: 1;
+          text-align: left;
+          min-height: 48px;
+        }
+        .m-row-avatar {
+          width: 40px;
+          height: 40px;
+          border-radius: 999px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 12px;
+          font-weight: 700;
+          flex-shrink: 0;
+        }
+        .m-row-title {
+          font-size: 15px;
+          font-weight: 600;
+          color: #fff;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .m-row-sub {
+          font-size: 12px;
+          color: var(--text-muted);
+          margin-top: 2px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .m-row-code {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          min-height: 48px;
+          padding-left: 4px;
+          border-radius: 12px;
+          flex-shrink: 0;
+        }
+        .m-row-code:active {
+          transform: scale(0.96);
+        }
+        .m-row-code-val {
+          font-family: var(--font-mono);
+          font-size: 18px;
+          font-weight: 700;
+          letter-spacing: 0.08em;
+          font-variant-numeric: tabular-nums;
+          color: #fff;
+        }
+        .m-row-code-val.warn { color: #fcd34d; }
+        .m-row-code-val.danger { color: #f87171; }
+        .m-row-code-val.copied { color: #34d399; }
+        .m-row-drawer-btn {
+          min-width: 36px;
+          min-height: 44px;
+          margin-right: -6px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 10px;
+          color: var(--text-dim);
+          flex-shrink: 0;
+        }
+        .m-row-drawer-btn svg {
+          transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .m-row-drawer-btn[aria-expanded="true"] svg {
+          transform: rotate(180deg);
+          color: #7dd3fc;
+        }
+        .inline-confirm-shell {
+          display: grid;
+          grid-template-rows: 0fr;
+          opacity: 0;
+          transition: grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+          pointer-events: none;
+        }
+        .inline-confirm-shell[data-open="true"] {
+          grid-template-rows: 1fr;
+          opacity: 1;
+          pointer-events: auto;
+        }
+        .inline-confirm-inner {
+          overflow: hidden;
+          min-height: 0;
+        }
+        .m-row-actions {
+          padding: 4px 12px 10px;
+          border-top: 1px solid rgba(30, 41, 59, 0.45);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+        .m-row-meta {
+          font-size: 11px;
+          color: var(--text-dim);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .m-row-icon-btn {
+          min-width: 42px;
+          min-height: 44px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 12px;
+          color: var(--text-muted);
+        }
+        .m-row-icon-btn:active { background: rgba(51, 65, 85, 0.45); transform: scale(0.95); }
+        .m-row-icon-btn.danger:active { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
+        .m-pw-details {
+          padding: 4px 14px 10px;
+          border-top: 1px solid rgba(30, 41, 59, 0.45);
+        }
+        .m-pw-detail-line {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          padding: 6px 0;
+          border-bottom: 1px solid rgba(30, 41, 59, 0.4);
+        }
+        .m-confirm-bar {
+          padding: 10px 14px;
+          border-top: 1px solid rgba(239, 68, 68, 0.22);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+        }
+        .inline-account-wrap {
+          display: flex;
+          flex-direction: column;
+          flex: 1;
+          background: var(--bg);
+          animation: mobileTabEnter 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+        .inline-account-wrap .account-mobile-head {
+          background: var(--bg);
+          border-bottom: 1px solid var(--border);
+        }
+        .inline-account-wrap .account-mobile-tabs {
+          padding: 0 14px 12px;
+          gap: 6px;
+        }
+        .inline-account-wrap .account-mtab {
+          min-height: 40px;
+          border-radius: 12px;
+          background: rgba(14, 25, 45, 0.72);
+          border: 1px solid var(--border);
+        }
+        .inline-account-wrap .account-mtab.active {
+          background: #12223d;
+          border-color: rgba(56, 189, 248, 0.4);
+          color: #fff;
+        }
+        .inline-account-wrap .account-mtab.danger.active {
+          background: rgba(239, 68, 68, 0.14);
+          border-color: rgba(239, 68, 68, 0.35);
+          color: #fecaca;
+        }
+        .inline-account-wrap .account-content-pane {
+          overflow: visible;
+          padding: 16px 14px calc(94px + env(safe-area-inset-bottom));
+        }
+        .m-tools-card {
+          background: var(--surface);
+          border: 1px solid var(--border);
+          border-radius: 16px;
+          overflow: hidden;
+        }
+        .m-tools-row {
+          width: 100%;
+          padding: 12px 14px;
+          min-height: 54px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          text-align: left;
+        }
+        .m-tools-row + .m-tools-row {
+          border-top: 1px solid var(--border);
+        }
+        .m-tools-row:active {
+          background: rgba(30, 41, 59, 0.45);
+        }
+        .m-tools-icon {
+          width: 36px;
+          height: 36px;
+          border-radius: 11px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        @keyframes mobilePageEnter {
+          from { opacity: 0; transform: translate3d(12px, 0, 0); }
+          to { opacity: 1; transform: translate3d(0, 0, 0); }
+        }
+        @keyframes mobileTabEnter {
+          from { opacity: 0; transform: translate3d(0, 4px, 0); }
+          to { opacity: 1; transform: translate3d(0, 0, 0); }
+        }
+        .mobile-tab-enter {
+          animation: mobileTabEnter 170ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
         .modal-panel,
         .modal-panel.sm {
           border-radius: 22px 22px 0 0;
@@ -2159,6 +2469,8 @@
         download: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>',
         camera: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>',
         google: '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>',
+        chevronDown: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
+        chevronRight: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>',
         github: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.06 11.06 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.06.78 2.14 0 1.54-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/></svg>',
       };
 
@@ -2731,7 +3043,18 @@
         copiedId: null,
         toast: null,
         modal: null, // { type: 'account'|'password'|'deletePassword'|'qr'|'backup'|'accountSettings'|'delete', ... }
+        expandedTotpIds: {},
+        expandedPwIds: {},
+        confirmDeleteTotpId: null,
+        deletingTotpId: null,
+        confirmDeletePwId: null,
+        deletingPwId: null,
+        savedScrollY: 0,
       };
+
+      const mobileMq = window.matchMedia('(max-width: 799px)');
+      const isMobileViewport = () => mobileMq.matches;
+      mobileMq.addEventListener?.('change', () => { if (state.authReady && state.user) render(); });
 
       function showToast(message, tone = 'success') {
         state.toast = { message, tone };
@@ -2787,9 +3110,23 @@
 
       function closeModal() {
         stopCamera();
-        if (unsubscribeSessionsList) { unsubscribeSessionsList(); unsubscribeSessionsList = null; }
-        state.modal = null;
+        const prevType = state.modal?.type;
+        if (prevType === 'accountSettings' && unsubscribeSessionsList) {
+          unsubscribeSessionsList();
+          unsubscribeSessionsList = null;
+        }
+        const returnToAccount = isMobileViewport() && state.modal?._fromMobileAccount;
+        if (returnToAccount) {
+          state.modal = state._savedAccountModal || null;
+          state._savedAccountModal = null;
+        } else {
+          state.modal = null;
+        }
         render();
+        if (isMobileViewport() && typeof state.savedScrollY === 'number') {
+          const y = state.savedScrollY;
+          requestAnimationFrame(() => window.scrollTo({ top: y, behavior: 'auto' }));
+        }
       }
 
       async function recomputePreviewCodes() {
@@ -2868,7 +3205,9 @@
         document.querySelectorAll('[data-ring-id]').forEach((el) => {
           const period = Number(el.dataset.period) === 60 ? 60 : 30;
           const pr = period === 60 ? p60 : p30;
-          el.innerHTML = ringHtml(pr.remainingInt, pr.fraction, el.dataset.layout === 'list' ? 36 : 44, 3.5);
+          const ringSz = el.dataset.layout === 'mobile' ? 32 : el.dataset.layout === 'list' ? 36 : 44;
+          const ringSw = el.dataset.layout === 'mobile' ? 3 : 3.5;
+          el.innerHTML = ringHtml(pr.remainingInt, pr.fraction, ringSz, ringSw);
         });
         document.querySelectorAll('[data-code-id]').forEach((el) => {
           const id = el.dataset.codeId;
@@ -3095,6 +3434,75 @@
         const userCopied = state.copiedPwKey === `${pw.id}:username`;
         const passCopied = state.copiedPwKey === `${pw.id}:password`;
 
+        if (isMobileViewport()) {
+          const isConfirming = state.confirmDeletePwId === pw.id;
+          const isDeleting = state.deletingPwId === pw.id;
+          const isExpanded = (state.layout === 'grid' || Boolean(state.expandedPwIds[pw.id])) && !isConfirming;
+          return `
+            <div class="m-row ${isConfirming ? 'confirming' : ''}" data-pw-row="${escapeHtml(pw.id)}">
+              <div class="m-row-main">
+                <button type="button" class="m-row-id" data-pw-expand="${escapeHtml(pw.id)}" aria-expanded="${isExpanded ? 'true' : 'false'}" ${isConfirming ? 'disabled' : ''}>
+                  <div class="m-row-avatar" style="background:${escapeHtml(pw.accentColor)}26;color:${escapeHtml(pw.accentColor)}">${escapeHtml(initials)}</div>
+                  <div style="min-width:0;flex:1">
+                    <div class="m-row-title">
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(pw.title)}</span>
+                      ${pw.pinned ? `<span style="color:var(--sky);display:inline-flex;flex-shrink:0">${ICONS.pin}</span>` : ''}
+                    </div>
+                    <div class="m-row-sub">${passCopied ? '<span style="color:var(--emerald)">Password copied</span>' : userCopied ? '<span style="color:var(--emerald)">Username copied</span>' : escapeHtml(pw.username || pw.category)}</div>
+                  </div>
+                </button>
+                <button type="button" class="m-row-icon-btn" data-pw-copy="${escapeHtml(pw.id)}" data-pw-field="password" style="color:${passCopied ? 'var(--emerald)' : 'var(--sky)'}" aria-label="Copy password">${passCopied ? ICONS.check : ICONS.copy}</button>
+                ${state.layout === 'list' && !isConfirming ? `<button type="button" class="m-row-drawer-btn" data-pw-expand="${escapeHtml(pw.id)}" aria-expanded="${isExpanded ? 'true' : 'false'}" aria-label="Toggle login details">${ICONS.chevronDown}</button>` : ''}
+              </div>
+              <div class="inline-confirm-shell" data-pw-details-shell="${escapeHtml(pw.id)}" data-open="${isExpanded ? 'true' : 'false'}">
+                <div class="inline-confirm-inner">
+                  <div class="m-pw-details">
+                    ${pw.username ? `
+                      <div class="m-pw-detail-line">
+                        <div style="min-width:0;flex:1">
+                          <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-dim)">Username</div>
+                          <div style="font-size:12.5px;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px">${escapeHtml(pw.username)}</div>
+                        </div>
+                        <button type="button" class="m-row-icon-btn" data-pw-copy="${escapeHtml(pw.id)}" data-pw-field="username" style="color:${userCopied ? 'var(--emerald)' : ''}" aria-label="Copy username">${userCopied ? ICONS.check : ICONS.copy}</button>
+                      </div>
+                    ` : ''}
+                    <div class="m-pw-detail-line">
+                      <div style="min-width:0;flex:1">
+                        <div style="font-size:10px;text-transform:uppercase;letter-spacing:0.06em;color:var(--text-dim)">Password</div>
+                        <div class="pw-field-val secret ${state.privacyBlur ? 'blurred' : ''}" style="font-size:12.5px;margin-top:1px">${escapeHtml(displayPw)}</div>
+                      </div>
+                      <button type="button" class="m-row-icon-btn" data-pw-reveal="${escapeHtml(pw.id)}" aria-label="${revealed ? 'Hide password' : 'Show password'}">${revealed ? ICONS.eyeOff : ICONS.eye}</button>
+                    </div>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:6px">
+                      <div style="min-width:0;flex:1">
+                        ${safeUrl
+                          ? `<a class="pw-link" style="min-height:36px;display:inline-flex;align-items:center;gap:5px;font-size:12px" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">${ICONS.external}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(pw.website.replace(/^https?:\/\//i, ''))}</span></a>`
+                          : `<span class="m-row-meta">${escapeHtml(pw.notes || pw.category)}</span>`}
+                      </div>
+                      <div style="display:flex;align-items:center;gap:2px;flex-shrink:0">
+                        <button type="button" class="m-row-icon-btn" data-pw-pin="${escapeHtml(pw.id)}" style="color:${pw.pinned ? 'var(--sky)' : ''}" aria-label="${pw.pinned ? 'Unpin' : 'Pin'}">${ICONS.pin}</button>
+                        <button type="button" class="m-row-icon-btn" data-pw-edit="${escapeHtml(pw.id)}" aria-label="Edit password">${ICONS.edit}</button>
+                        <button type="button" class="m-row-icon-btn danger" data-pw-del="${escapeHtml(pw.id)}" aria-label="Delete password">${ICONS.trash}</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="inline-confirm-shell" data-open="${isConfirming ? 'true' : 'false'}">
+                <div class="inline-confirm-inner">
+                  <div class="m-confirm-bar">
+                    <span style="font-size:12.5px;font-weight:500;color:#fecaca;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">Remove ${escapeHtml(pw.title)}?</span>
+                    <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+                      <button type="button" class="btn btn-secondary" style="font-size:12px;padding:7px 12px;min-height:36px" data-pw-del-cancel="${escapeHtml(pw.id)}" ${isDeleting ? 'disabled' : ''}>Cancel</button>
+                      <button type="button" class="btn btn-danger" style="font-size:12px;padding:7px 12px;min-height:36px;display:inline-flex;align-items:center;gap:6px" data-pw-del-confirm="${escapeHtml(pw.id)}" ${isDeleting ? 'disabled' : ''}>${isDeleting ? '<span class="session-spinner"></span><span>Removing…</span>' : 'Remove'}</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
         if (state.layout === 'list') {
           return `
             <div class="acc-row">
@@ -3176,6 +3584,57 @@
         const colorCls = copied ? 'copied' : pr.remainingInt <= 5 ? 'danger' : pr.remainingInt <= 10 ? 'warn' : '';
         const initials = acc.issuer.split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2).toUpperCase() || '2F';
 
+        if (isMobileViewport()) {
+          const isConfirming = state.confirmDeleteTotpId === acc.id;
+          const isDeleting = state.deletingTotpId === acc.id;
+          const isExpanded = (state.layout === 'grid' || Boolean(state.expandedTotpIds[acc.id])) && !isConfirming;
+          return `
+            <div class="m-row ${isConfirming ? 'confirming' : ''}" data-acc-card="${escapeHtml(acc.id)}">
+              <div class="m-row-main">
+                <button type="button" class="m-row-id" data-acc-expand="${escapeHtml(acc.id)}" aria-expanded="${isExpanded ? 'true' : 'false'}" ${isConfirming ? 'disabled' : ''}>
+                  <div class="m-row-avatar" style="background:${escapeHtml(acc.accentColor)}22;color:${escapeHtml(acc.accentColor)}">${escapeHtml(initials)}</div>
+                  <div style="min-width:0;flex:1">
+                    <div class="m-row-title">
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(acc.issuer)}</span>
+                      ${acc.pinned ? `<span style="color:var(--cyan);display:inline-flex;flex-shrink:0">${ICONS.pin}</span>` : ''}
+                    </div>
+                    <div class="m-row-sub">${copied ? '<span style="color:var(--emerald)">Copied to clipboard</span>' : escapeHtml(acc.accountName)}</div>
+                  </div>
+                </button>
+                <button type="button" class="m-row-code" data-action="copy" data-id="${escapeHtml(acc.id)}" aria-label="Copy code for ${escapeHtml(acc.issuer)}">
+                  <span class="m-row-code-val ${colorCls}" data-code-id="${escapeHtml(acc.id)}" data-period="${acc.period}" data-masked="${showPlain ? '0' : '1'}">${escapeHtml(showPlain ? formatTotpCode(code) : masked)}</span>
+                  <span data-ring-id="${escapeHtml(acc.id)}" data-period="${acc.period}" data-layout="mobile">${ringHtml(pr.remainingInt, pr.fraction, 32, 3)}</span>
+                </button>
+                ${state.layout === 'list' && !isConfirming ? `<button type="button" class="m-row-drawer-btn" data-acc-expand="${escapeHtml(acc.id)}" aria-expanded="${isExpanded ? 'true' : 'false'}" aria-label="Toggle actions">${ICONS.chevronDown}</button>` : ''}
+              </div>
+              <div class="inline-confirm-shell" data-acc-details-shell="${escapeHtml(acc.id)}" data-open="${isExpanded ? 'true' : 'false'}">
+                <div class="inline-confirm-inner">
+                  <div class="m-row-actions">
+                    <span class="m-row-meta">${escapeHtml(acc.category)} · ${escapeHtml(acc.algorithm)} · ${acc.period}s</span>
+                    <div style="display:flex;align-items:center;gap:2px;flex-shrink:0">
+                      <button type="button" class="m-row-icon-btn" data-action="pin" data-id="${escapeHtml(acc.id)}" style="color:${acc.pinned ? 'var(--cyan)' : ''}" aria-label="${acc.pinned ? 'Unpin' : 'Pin'}">${ICONS.pin}</button>
+                      <button type="button" class="m-row-icon-btn" data-action="qr" data-id="${escapeHtml(acc.id)}" aria-label="QR & secret">${ICONS.qr}</button>
+                      <button type="button" class="m-row-icon-btn" data-action="edit" data-id="${escapeHtml(acc.id)}" aria-label="Edit account">${ICONS.edit}</button>
+                      <button type="button" class="m-row-icon-btn danger" data-action="delete" data-id="${escapeHtml(acc.id)}" aria-label="Delete account">${ICONS.trash}</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="inline-confirm-shell" data-open="${isConfirming ? 'true' : 'false'}">
+                <div class="inline-confirm-inner">
+                  <div class="m-confirm-bar">
+                    <span style="font-size:12.5px;font-weight:500;color:#fecaca;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0">Remove ${escapeHtml(acc.issuer)}?</span>
+                    <div style="display:flex;align-items:center;gap:8px;flex-shrink:0">
+                      <button type="button" class="btn btn-secondary" style="font-size:12px;padding:7px 12px;min-height:36px" data-acc-del-cancel="${escapeHtml(acc.id)}" ${isDeleting ? 'disabled' : ''}>Cancel</button>
+                      <button type="button" class="btn btn-danger" style="font-size:12px;padding:7px 12px;min-height:36px;display:inline-flex;align-items:center;gap:6px" data-acc-del-confirm="${escapeHtml(acc.id)}" ${isDeleting ? 'disabled' : ''}>${isDeleting ? '<span class="session-spinner"></span><span>Removing…</span>' : 'Remove'}</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        }
+
         if (state.layout === 'list') {
           return `
             <div class="acc-row" data-acc-card="${escapeHtml(acc.id)}">
@@ -3251,8 +3710,20 @@
         };
         CATEGORIES.forEach((c) => { counts[c] = activeItems.filter((a) => a.category === c).length; });
         const list = isPw ? filteredPasswords() : filteredAccounts();
-        const viewTitle =
-          state.filter === 'all'
+        const isMobile = isMobileViewport();
+        const isMobileAccountTab = isMobile && state.modal?.type === 'accountSettings';
+        const isMobileInlineSubView = isMobile && Boolean(state.modal) && ['account', 'password', 'qr', 'backup'].includes(state.modal.type);
+
+        if (isMobileInlineSubView) {
+          appEl.innerHTML = `<div class="inline-mobile-page-host">${renderModalHtml()}</div>`;
+          attachIconFallbacks(appEl);
+          bindModalEvents();
+          return;
+        }
+
+        const viewTitle = isMobileAccountTab
+          ? 'Account Center'
+          : state.filter === 'all'
             ? (isPw ? 'Passwords' : 'All Accounts')
             : state.filter === 'pinned'
               ? (isPw ? 'Pinned Passwords' : 'Pinned Accounts')
@@ -3340,11 +3811,11 @@
                     <button class="icon-btn menu-toggle" id="btn-open-drawer" aria-label="Open menu">${ICONS.menu}</button>
                     <div style="min-width:0">
                       <h1 class="page-title">${escapeHtml(viewTitle)}</h1>
-                      <p class="page-sub">${isPw ? `${state.passwords.length} password${state.passwords.length === 1 ? '' : 's'} saved` : `${state.accounts.length} account${state.accounts.length === 1 ? '' : 's'} · 30s cycle <span class="font-mono" id="global-sec">${p30.remainingInt}s</span>`}</p>
+                      <p class="page-sub">${isMobileAccountTab ? escapeHtml(state.user.email || state.user.displayName || 'Profile & security') : isPw ? `${state.passwords.length} password${state.passwords.length === 1 ? '' : 's'} saved` : `${state.accounts.length} account${state.accounts.length === 1 ? '' : 's'} · 30s cycle <span class="font-mono" id="global-sec">${p30.remainingInt}s</span>`}</p>
                     </div>
                   </div>
 
-                  <div class="topbar-actions">
+                  <div class="topbar-actions" ${isMobileAccountTab ? 'style="display:none"' : ''}>
                     <div class="search-wrap desktop">
                       ${ICONS.search}
                       <input class="search-input" id="search-desktop" type="search" value="${escapeHtml(state.search)}" placeholder="${isPw ? 'Search passwords… (/)' : 'Search vault… (/)'}" />
@@ -3357,9 +3828,10 @@
                     <button class="btn btn-primary" id="btn-top-add">${ICONS.plus}<span>Add</span></button>
                   </div>
                 </div>
-                ${!isPw ? `<div class="cycle-track"><div class="cycle-fill" id="cycle-fill" style="transform:scaleX(${p30.fraction})"></div></div>` : ''}
+                ${!isPw && !isMobileAccountTab ? `<div class="cycle-track"><div class="cycle-fill" id="cycle-fill" style="transform:scaleX(${p30.fraction})"></div></div>` : ''}
               </header>
 
+              ${!isMobileAccountTab ? `
               <div class="mobile-search">
                 <div class="mobile-search-row">
                   <div class="search-wrap" style="flex:1;width:auto;min-width:0">
@@ -3376,9 +3848,12 @@
                   }).join('')}
                 </div>
               </div>
+              ` : ''}
 
-              <main class="vault-main">
-                ${isPw
+              <main class="vault-main" ${isMobileAccountTab ? 'style="padding:0"' : ''}>
+                ${isMobileAccountTab
+                  ? renderModalHtml()
+                  : isPw
                   ? (state.loadingPasswords
                     ? `<div style="color:var(--text-muted);font-size:14px;padding:24px 0">Loading your saved passwords…</div>`
                     : state.passwords.length === 0
@@ -3400,7 +3875,9 @@
                             <button class="btn btn-secondary" id="btn-reset-filters">Reset filters</button>
                           </div>
                         `
-                        : `<div class="${state.layout === 'grid' ? 'accounts-grid' : 'accounts-list'}">${list.map((pw) => renderPasswordItem(pw)).join('')}</div>`)
+                        : isMobile
+                          ? `<div class="mobile-grouped-list mobile-tab-enter">${list.map((pw) => renderPasswordItem(pw)).join('')}</div>`
+                          : `<div class="${state.layout === 'grid' ? 'accounts-grid' : 'accounts-list'}">${list.map((pw) => renderPasswordItem(pw)).join('')}</div>`)
                   : (state.loadingAccounts
                     ? `<div style="color:var(--text-muted);font-size:14px;padding:24px 0">Loading your synced vault…</div>`
                     : state.accounts.length === 0
@@ -3424,21 +3901,23 @@
                             <button class="btn btn-secondary" id="btn-reset-filters">Reset filters</button>
                           </div>
                         `
-                        : `
-                          <div class="${state.layout === 'grid' ? 'accounts-grid' : 'accounts-list'}">
-                            ${list.map((acc) => renderAccountItem(acc, p30, p60)).join('')}
-                          </div>
-                        `)}
+                        : isMobile
+                          ? `<div class="mobile-grouped-list mobile-tab-enter">${list.map((acc) => renderAccountItem(acc, p30, p60)).join('')}</div>`
+                          : `
+                            <div class="${state.layout === 'grid' ? 'accounts-grid' : 'accounts-list'}">
+                              ${list.map((acc) => renderAccountItem(acc, p30, p60)).join('')}
+                            </div>
+                          `)}
               </main>
             </div>
           </div>
           <nav class="mobile-bottom-nav" aria-label="Primary mobile navigation">
-            <button type="button" class="mbn-btn ${!isPw ? 'active' : ''}" data-section="totp">${ICONS.shield}<span>2FA</span></button>
-            <button type="button" class="mbn-btn ${isPw ? 'active' : ''}" data-section="passwords">${ICONS.key}<span>Passwords</span></button>
+            <button type="button" class="mbn-btn ${!isMobileAccountTab && !isPw ? 'active' : ''}" data-section="totp">${ICONS.shield}<span>2FA</span></button>
+            <button type="button" class="mbn-btn ${!isMobileAccountTab && isPw ? 'active' : ''}" data-section="passwords">${ICONS.key}<span>Passwords</span></button>
             <button type="button" class="mbn-btn" id="mbn-add"><span style="color:var(--sky);display:inline-flex">${ICONS.plus}</span><span>Add</span></button>
-            <button type="button" class="mbn-btn" id="mbn-account">${ICONS.user}<span>Account</span></button>
+            <button type="button" class="mbn-btn ${isMobileAccountTab ? 'active' : ''}" id="mbn-account">${ICONS.user}<span>Account</span></button>
           </nav>
-          ${renderModalHtml()}
+          ${isMobileAccountTab ? '' : renderModalHtml()}
         `;
 
         attachIconFallbacks(appEl);
@@ -3455,11 +3934,24 @@
         document.getElementById('btn-close-drawer')?.addEventListener('click', () => { state.drawerOpen = false; render(); });
         document.getElementById('drawer-backdrop')?.addEventListener('click', () => { state.drawerOpen = false; render(); });
 
+        const captureMobileReturn = () => {
+          if (!isMobileViewport()) return false;
+          state.savedScrollY = window.scrollY;
+          if (state.modal?.type === 'accountSettings') {
+            state._savedAccountModal = state.modal;
+            return true;
+          }
+          state._savedAccountModal = null;
+          return false;
+        };
+
         const openAdd = (tab = 'manual') => {
           state.drawerOpen = false;
+          const fromAccount = captureMobileReturn();
           state.modal = {
             type: 'account',
             tab,
+            _fromMobileAccount: fromAccount,
             editingId: null,
             showSecret: false,
             error: null,
@@ -3481,12 +3973,15 @@
             },
           };
           render();
+          if (isMobileViewport()) window.scrollTo({ top: 0, behavior: 'auto' });
         };
 
         const openAddPassword = (existing = null) => {
           state.drawerOpen = false;
+          const fromAccount = captureMobileReturn();
           state.modal = {
             type: 'password',
+            _fromMobileAccount: fromAccount,
             editingId: existing ? existing.id : null,
             showPw: false,
             genLen: 20,
@@ -3515,6 +4010,7 @@
                 },
           };
           render();
+          if (isMobileViewport()) window.scrollTo({ top: 0, behavior: 'auto' });
         };
 
         const openPrimaryAdd = () => (state.activeSection === 'passwords' ? openAddPassword(null) : openAdd('manual'));
@@ -3522,10 +4018,16 @@
         appEl.querySelectorAll('[data-section]').forEach((btn) => {
           btn.addEventListener('click', () => {
             if (typeof navigator.vibrate === 'function') navigator.vibrate(8);
+            if (isMobile && state.modal?.type === 'accountSettings') {
+              if (unsubscribeSessionsList) { unsubscribeSessionsList(); unsubscribeSessionsList = null; }
+              state.modal = null;
+            }
+            state.confirmDeleteTotpId = null;
+            state.confirmDeletePwId = null;
             state.activeSection = btn.dataset.section;
             state.filter = 'all';
             state.drawerOpen = false;
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            window.scrollTo({ top: 0, behavior: 'auto' });
             render();
           });
         });
@@ -3537,20 +4039,26 @@
         document.getElementById('btn-tool-qr')?.addEventListener('click', () => openAdd('qr'));
         document.getElementById('empty-add-manual')?.addEventListener('click', () => openAdd('manual'));
         document.getElementById('empty-add-qr')?.addEventListener('click', () => openAdd('qr'));
-        document.getElementById('btn-tool-backup')?.addEventListener('click', () => {
+        const openBackup = (tab = 'export') => {
           state.drawerOpen = false;
-          state.modal = { type: 'backup', tab: 'export', error: null, success: null, busy: false, fileName: '', fileText: '', needsPassphrase: false, pending: null };
+          const fromAccount = captureMobileReturn();
+          state.modal = { type: 'backup', _fromMobileAccount: fromAccount, tab, error: null, success: null, busy: false, fileName: '', fileText: '', needsPassphrase: false, pending: null };
           render();
-        });
-        document.getElementById('empty-import')?.addEventListener('click', () => {
-          state.modal = { type: 'backup', tab: 'import', error: null, success: null, busy: false, fileName: '', fileText: '', needsPassphrase: false, pending: null };
-          render();
-        });
+          if (isMobileViewport()) window.scrollTo({ top: 0, behavior: 'auto' });
+        };
+        document.getElementById('btn-tool-backup')?.addEventListener('click', () => openBackup('export'));
+        document.getElementById('empty-import')?.addEventListener('click', () => openBackup('import'));
         const togglePrivacy = () => { state.privacyBlur = !state.privacyBlur; render(); };
         document.getElementById('btn-tool-privacy')?.addEventListener('click', togglePrivacy);
         document.getElementById('btn-mobile-hide')?.addEventListener('click', togglePrivacy);
         const openAccountModal = () => {
           state.drawerOpen = false;
+          state.confirmDeleteTotpId = null;
+          state.confirmDeletePwId = null;
+          if (isMobile && state.modal?.type === 'accountSettings') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            return;
+          }
           state.modal = {
             type: 'accountSettings',
             activeTab: 'account',
@@ -3575,10 +4083,75 @@
           };
           if (state.user?.uid) attachSessionsListListener(state.user.uid);
           render();
+          if (isMobile) window.scrollTo({ top: 0, behavior: 'auto' });
         };
         document.getElementById('btn-tool-account')?.addEventListener('click', openAccountModal);
         document.getElementById('btn-open-account')?.addEventListener('click', openAccountModal);
         document.getElementById('mbn-account')?.addEventListener('click', openAccountModal);
+
+        // Mobile inline expand/collapse toggles (smooth CSS Grid animation without full re-render)
+        appEl.querySelectorAll('[data-pw-expand]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.pwExpand;
+            if (!id || state.layout !== 'list') return;
+            const next = !state.expandedPwIds[id];
+            state.expandedPwIds[id] = next;
+            const row = btn.closest('[data-pw-row]');
+            row?.querySelectorAll('[data-pw-expand]').forEach((el) => el.setAttribute('aria-expanded', next ? 'true' : 'false'));
+            const shell = row?.querySelector(`[data-pw-details-shell="${id}"]`);
+            if (shell) shell.dataset.open = next ? 'true' : 'false';
+          });
+        });
+        appEl.querySelectorAll('[data-acc-expand]').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            const id = btn.dataset.accExpand;
+            if (!id || state.layout !== 'list') return;
+            const next = !state.expandedTotpIds[id];
+            state.expandedTotpIds[id] = next;
+            const row = btn.closest('[data-acc-card]');
+            row?.querySelectorAll('[data-acc-expand]').forEach((el) => el.setAttribute('aria-expanded', next ? 'true' : 'false'));
+            const shell = row?.querySelector(`[data-acc-details-shell="${id}"]`);
+            if (shell) shell.dataset.open = next ? 'true' : 'false';
+          });
+        });
+
+        // Mobile inline two-step delete confirmations
+        appEl.querySelectorAll('[data-pw-del-cancel]').forEach((btn) => {
+          btn.addEventListener('click', () => { state.confirmDeletePwId = null; render(); });
+        });
+        appEl.querySelectorAll('[data-pw-del-confirm]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const pw = state.passwords.find((x) => x.id === btn.dataset.pwDelConfirm);
+            if (!pw) return;
+            state.deletingPwId = pw.id;
+            render();
+            try {
+              await deletePasswordEntry(pw);
+              state.confirmDeletePwId = null;
+            } finally {
+              state.deletingPwId = null;
+              render();
+            }
+          });
+        });
+        appEl.querySelectorAll('[data-acc-del-cancel]').forEach((btn) => {
+          btn.addEventListener('click', () => { state.confirmDeleteTotpId = null; render(); });
+        });
+        appEl.querySelectorAll('[data-acc-del-confirm]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const acc = state.accounts.find((x) => x.id === btn.dataset.accDelConfirm);
+            if (!acc) return;
+            state.deletingTotpId = acc.id;
+            render();
+            try {
+              await deleteAccount(acc);
+              state.confirmDeleteTotpId = null;
+            } finally {
+              state.deletingTotpId = null;
+              render();
+            }
+          });
+        });
 
         // Password card events
         appEl.querySelectorAll('[data-pw-reveal]').forEach((btn) => {
@@ -3611,7 +4184,14 @@
         appEl.querySelectorAll('[data-pw-del]').forEach((btn) => {
           btn.addEventListener('click', () => {
             const pw = state.passwords.find((x) => x.id === btn.dataset.pwDel);
-            if (pw) { state.modal = { type: 'deletePassword', entry: pw, deleting: false }; render(); }
+            if (!pw) return;
+            if (isMobileViewport()) {
+              state.confirmDeletePwId = state.confirmDeletePwId === pw.id ? null : pw.id;
+              render();
+            } else {
+              state.modal = { type: 'deletePassword', entry: pw, deleting: false };
+              render();
+            }
           });
         });
 
@@ -3684,10 +4264,13 @@
             if (action === 'copy') void handleCopyCode(acc);
             else if (action === 'pin') void handleTogglePin(acc);
             else if (action === 'qr') {
+              if (isMobileViewport()) state.savedScrollY = window.scrollY;
               state.modal = { type: 'qr', account: acc, showSecret: false, dataUrl: '' };
               render();
+              if (isMobileViewport()) window.scrollTo({ top: 0, behavior: 'auto' });
               void generateQrDataUrl(acc);
             } else if (action === 'edit') {
+              if (isMobileViewport()) state.savedScrollY = window.scrollY;
               state.modal = {
                 type: 'account',
                 tab: 'manual',
@@ -3712,9 +4295,15 @@
                 },
               };
               render();
+              if (isMobileViewport()) window.scrollTo({ top: 0, behavior: 'auto' });
             } else if (action === 'delete') {
-              state.modal = { type: 'delete', account: acc, deleting: false };
-              render();
+              if (isMobileViewport()) {
+                state.confirmDeleteTotpId = state.confirmDeleteTotpId === acc.id ? null : acc.id;
+                render();
+              } else {
+                state.modal = { type: 'delete', account: acc, deleting: false };
+                render();
+              }
             }
           });
         });
@@ -3730,7 +4319,7 @@
           const f = m.form;
           const isEdit = Boolean(m.editingId);
           return `
-            <div class="modal-backdrop" id="modal-backdrop">
+            <div class="modal-backdrop ${isMobileViewport() ? 'inline-mobile-page' : ''}" id="modal-backdrop">
               <div class="modal-panel" role="dialog" aria-modal="true">
                 <div class="modal-head">
                   <div>
@@ -3869,7 +4458,7 @@
         if (m.type === 'qr') {
           const acc = m.account;
           return `
-            <div class="modal-backdrop" id="modal-backdrop">
+            <div class="modal-backdrop ${isMobileViewport() ? 'inline-mobile-page' : ''}" id="modal-backdrop">
               <div class="modal-panel sm" role="dialog" aria-modal="true">
                 <div class="modal-head">
                   <div style="min-width:0">
@@ -3906,7 +4495,7 @@
 
         if (m.type === 'backup') {
           return `
-            <div class="modal-backdrop" id="modal-backdrop">
+            <div class="modal-backdrop ${isMobileViewport() ? 'inline-mobile-page' : ''}" id="modal-backdrop">
               <div class="modal-panel" role="dialog" aria-modal="true">
                 <div class="modal-head">
                   <div>
@@ -4000,20 +4589,25 @@
             ? `<img src="${escapeHtml(u.photoURL)}" alt="Avatar" referrerpolicy="no-referrer" style="width:${sz}px;height:${sz}px;border-radius:50%;object-fit:cover;border:1px solid var(--border-strong);flex-shrink:0" />`
             : `<div class="avatar-fallback" style="width:${sz}px;height:${sz}px;font-size:${fz}px">${escapeHtml(initial)}</div>`;
 
+          const isMobileInline = isMobileViewport();
+          const wrapOpen = isMobileInline
+            ? `<div class="inline-account-wrap ${reuseAnimClass}">`
+            : `<div class="modal-backdrop ${reuseAnimClass}" id="modal-backdrop"><div class="modal-panel account-modal-panel" role="dialog" aria-modal="true" aria-label="Account Center">`;
           return `
-            <div class="modal-backdrop ${reuseAnimClass}" id="modal-backdrop">
-              <div class="modal-panel account-modal-panel" role="dialog" aria-modal="true" aria-label="Account Center">
+            ${wrapOpen}
                 <!-- Mobile Header + Sticky Tabs -->
                 <div class="account-mobile-head">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px 10px">
                     <div style="display:flex;align-items:center;gap:11px;min-width:0">
-                      ${avatarHtml(40, 14)}
+                      ${avatarHtml(42, 15)}
                       <div style="min-width:0">
-                        <div style="font-size:15px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Account Center</div>
-                        <div style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(u.email || u.displayName || 'Signed in')}</div>
+                        <div style="font-size:15px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(u.displayName || 'Account Center')}</div>
+                        <div style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escapeHtml(u.email || 'Signed in')}</div>
                       </div>
                     </div>
-                    <button class="icon-btn" id="modal-close" aria-label="Close Account Center" style="min-width:44px;min-height:44px">${ICONS.x}</button>
+                    ${isMobileInline
+                      ? (hasAnyProtection ? `<button type="button" class="btn btn-secondary" id="m-btn-lock-vault" style="font-size:12px;padding:7px 11px;min-height:36px;flex-shrink:0">${ICONS.lock}<span>Lock</span></button>` : '')
+                      : `<button class="icon-btn" id="modal-close" aria-label="Close Account Center" style="min-width:44px;min-height:44px">${ICONS.x}</button>`}
                   </div>
                   <div class="account-mobile-tabs" role="tablist" aria-label="Account Center sections">
                     ${navItems.map((n) => `
@@ -4112,10 +4706,49 @@
                             </div>
                           </div>
 
-                          <div class="account-mobile-footer">
-                            <button type="button" class="btn btn-secondary" id="btn-account-signout-mobile" style="font-size:12px;padding:10px 14px">${ICONS.logout}<span>Sign out</span></button>
-                            <button type="button" class="btn btn-ghost" id="btn-account-done" style="font-size:13px;padding:10px 16px">Done</button>
-                          </div>
+                          ${isMobileInline ? `
+                            <div style="display:flex;flex-direction:column;gap:10px">
+                              <div style="font-size:14px;font-weight:600;color:#fff">Vault tools</div>
+                              <div class="m-tools-card">
+                                <button type="button" class="m-tools-row" id="m-tool-qr">
+                                  <span style="display:flex;align-items:center;gap:12px;min-width:0">
+                                    <span class="m-tools-icon" style="background:rgba(6,182,212,0.14);color:var(--cyan)">${ICONS.qr}</span>
+                                    <span style="min-width:0">
+                                      <span style="display:block;font-size:14px;font-weight:600;color:#fff">Scan QR code</span>
+                                      <span style="display:block;font-size:12px;color:var(--text-muted)">Add a 2FA token with camera or image</span>
+                                    </span>
+                                  </span>
+                                  <span style="color:var(--text-dim);display:inline-flex">${ICONS.chevronRight}</span>
+                                </button>
+                                <button type="button" class="m-tools-row" id="m-tool-backup">
+                                  <span style="display:flex;align-items:center;gap:12px;min-width:0">
+                                    <span class="m-tools-icon" style="background:rgba(14,165,233,0.14);color:var(--sky)">${ICONS.archive}</span>
+                                    <span style="min-width:0">
+                                      <span style="display:block;font-size:14px;font-weight:600;color:#fff">Backup &amp; restore</span>
+                                      <span style="display:block;font-size:12px;color:var(--text-muted)">Export or import encrypted vault files</span>
+                                    </span>
+                                  </span>
+                                  <span style="color:var(--text-dim);display:inline-flex">${ICONS.chevronRight}</span>
+                                </button>
+                                <button type="button" class="m-tools-row" id="m-tool-privacy">
+                                  <span style="display:flex;align-items:center;gap:12px;min-width:0">
+                                    <span class="m-tools-icon" style="background:${state.privacyBlur ? 'rgba(16,185,129,0.14)' : 'rgba(100,116,139,0.16)'};color:${state.privacyBlur ? 'var(--emerald)' : '#cbd5e1'}">${state.privacyBlur ? ICONS.eyeOff : ICONS.eye}</span>
+                                    <span style="min-width:0">
+                                      <span style="display:block;font-size:14px;font-weight:600;color:#fff">${state.privacyBlur ? 'Show secrets' : 'Hide secrets'}</span>
+                                      <span style="display:block;font-size:12px;color:var(--text-muted)">${state.privacyBlur ? 'Codes and passwords are currently masked' : 'Mask 2FA codes and saved passwords'}</span>
+                                    </span>
+                                  </span>
+                                  <span style="font-size:12px;font-weight:600;color:${state.privacyBlur ? 'var(--emerald)' : 'var(--text-dim)'}">${state.privacyBlur ? 'Hidden' : 'Visible'}</span>
+                                </button>
+                              </div>
+                            </div>
+                            <button type="button" class="btn btn-secondary" id="btn-account-signout-mobile" style="width:100%;font-size:13px;padding:12px 14px;min-height:46px">${ICONS.logout}<span>Sign out</span></button>
+                          ` : `
+                            <div class="account-mobile-footer">
+                              <button type="button" class="btn btn-secondary" id="btn-account-signout-mobile" style="font-size:12px;padding:10px 14px">${ICONS.logout}<span>Sign out</span></button>
+                              <button type="button" class="btn btn-ghost" id="btn-account-done" style="font-size:13px;padding:10px 16px">Done</button>
+                            </div>
+                          `}
                         </div>
                       ` : ''}
 
@@ -4351,8 +4984,7 @@
                     </div>
                   </div>
                 </div>
-              </div>
-            </div>
+            ${isMobileInline ? `</div>` : `</div></div>`}
           `;
         }
 
@@ -4360,8 +4992,8 @@
           const f = m.form;
           const strength = getPasswordStrength(f.password);
           return `
-            <div class="modal-backdrop" id="modal-backdrop">
-              <div class="modal-panel" role="dialog" aria-modal="true" style="display:flex;flex-direction:column;max-height:92dvh">
+            <div class="modal-backdrop ${isMobileViewport() ? 'inline-mobile-page' : ''}" id="modal-backdrop">
+              <div class="modal-panel" role="dialog" aria-modal="true" style="display:flex;flex-direction:column;${isMobileViewport() ? '' : 'max-height:92dvh'}">
                 <div class="modal-head" style="flex-shrink:0">
                   <div>
                     <h2>${m.editingId ? 'Edit Password' : 'Add Password'}</h2>
@@ -4619,7 +5251,7 @@
         if (!m) return;
         document.getElementById('modal-close')?.addEventListener('click', closeModal);
         document.getElementById('modal-backdrop')?.addEventListener('click', (e) => {
-          if (e.target.id === 'modal-backdrop') closeModal();
+          if (e.target.id === 'modal-backdrop' && !e.currentTarget.classList.contains('inline-mobile-page')) closeModal();
         });
 
         if (m.type === 'account') {
@@ -4889,6 +5521,62 @@
             closeModal();
             await handleSignOut();
           });
+          document.getElementById('m-btn-lock-vault')?.addEventListener('click', () => {
+            closeModal();
+            handleLockVault();
+          });
+          document.getElementById('m-tool-privacy')?.addEventListener('click', () => {
+            state.privacyBlur = !state.privacyBlur;
+            render();
+          });
+          document.getElementById('m-tool-qr')?.addEventListener('click', () => {
+            state.savedScrollY = window.scrollY;
+            state._savedAccountModal = state.modal;
+            state.modal = {
+              type: 'account',
+              tab: 'qr',
+              _fromMobileAccount: true,
+              editingId: null,
+              showSecret: false,
+              error: null,
+              status: null,
+              saving: false,
+              uriInput: '',
+              cameraActive: false,
+              form: {
+                issuer: '',
+                accountName: '',
+                secret: '',
+                algorithm: 'SHA-1',
+                digits: 6,
+                period: 30,
+                category: 'General',
+                notes: '',
+                accentColor: ACCENT_COLORS[0],
+                pinned: false,
+              },
+            };
+            render();
+            window.scrollTo({ top: 0, behavior: 'auto' });
+          });
+          document.getElementById('m-tool-backup')?.addEventListener('click', () => {
+            state.savedScrollY = window.scrollY;
+            state._savedAccountModal = state.modal;
+            state.modal = {
+              type: 'backup',
+              _fromMobileAccount: true,
+              tab: 'export',
+              error: null,
+              success: null,
+              busy: false,
+              fileName: '',
+              fileText: '',
+              needsPassphrase: false,
+              pending: null,
+            };
+            render();
+            window.scrollTo({ top: 0, behavior: 'auto' });
+          });
           appEl.querySelectorAll('[data-account-tab]').forEach((btn) => {
             btn.addEventListener('click', () => {
               const nextTab = btn.dataset.accountTab;
@@ -4898,8 +5586,12 @@
               const pane = document.getElementById('account-content-pane');
               if (pane) pane.scrollTop = 0;
               render();
-              const nextPane = document.getElementById('account-content-pane');
-              if (nextPane) nextPane.scrollTop = 0;
+              if (isMobileViewport()) {
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              } else {
+                const nextPane = document.getElementById('account-content-pane');
+                if (nextPane) nextPane.scrollTop = 0;
+              }
             });
           });
           document.getElementById('btn-copy-uid')?.addEventListener('click', async (e) => {

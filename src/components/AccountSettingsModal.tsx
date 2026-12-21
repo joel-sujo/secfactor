@@ -2,8 +2,10 @@ import { linkWithPopup, unlink, type User } from 'firebase/auth';
 import QRCode from 'qrcode';
 import {
   AlertTriangle,
+  Archive,
   Check,
   ChevronDown,
+  ChevronRight,
   Copy,
   Eye,
   EyeOff,
@@ -15,6 +17,7 @@ import {
   LogOut,
   Maximize2,
   MonitorSmartphone,
+  QrCode,
   Shield,
   ShieldCheck,
   Trash2,
@@ -47,6 +50,7 @@ type AccountTab = 'account' | 'security' | 'sessions' | 'danger';
 
 interface AccountSettingsModalProps {
   open: boolean;
+  inline?: boolean;
   user: User | null;
   secondaryPinHash: string;
   secondaryPinSalt: string;
@@ -55,6 +59,10 @@ interface AccountSettingsModalProps {
   currentSessionId: string;
   sessions: UserSession[];
   loadingSessions: boolean;
+  privacyBlur?: boolean;
+  onTogglePrivacy?: () => void;
+  onOpenQrScan?: () => void;
+  onOpenBackup?: () => void;
   onRevokeSession: (sessionId: string) => Promise<void>;
   onRevokeOtherSessions: () => Promise<void>;
   onDeleteSessionRecord: (sessionId: string) => Promise<void>;
@@ -76,6 +84,7 @@ const PROVIDERS = [
 
 export function AccountSettingsModal({
   open,
+  inline = false,
   user,
   secondaryPinHash,
   secondaryPinSalt,
@@ -84,6 +93,10 @@ export function AccountSettingsModal({
   currentSessionId,
   sessions,
   loadingSessions,
+  privacyBlur = false,
+  onTogglePrivacy,
+  onOpenQrScan,
+  onOpenBackup,
   onRevokeSession,
   onRevokeOtherSessions,
   onDeleteSessionRecord,
@@ -232,7 +245,7 @@ export function AccountSettingsModal({
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || inline) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !totpQrFullscreen) {
         e.preventDefault();
@@ -268,7 +281,9 @@ export function AccountSettingsModal({
   const switchTab = (tab: AccountTab) => {
     if (tab === activeTab) return;
     setActiveTab(tab);
-    if (contentPaneRef.current) {
+    if (inline) {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    } else if (contentPaneRef.current) {
       contentPaneRef.current.scrollTop = 0;
     }
   };
@@ -804,101 +819,93 @@ export function AccountSettingsModal({
 
   const activeNavItem = navItems.find((item) => item.id === activeTab) || navItems[0];
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-end min-[800px]:items-center justify-center bg-black/72 backdrop-blur-sm min-[800px]:p-5 backdrop-fade-enter"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="account-settings-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) resetAndClose();
-      }}
-    >
-      <div className="w-full min-[800px]:max-w-[780px] rounded-t-3xl min-[800px]:rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl max-h-[92dvh] min-[800px]:h-[min(84dvh,660px)] flex flex-col overflow-hidden mobile-sheet-enter">
-        {/* Mobile grab handle */}
-        <div
-          className="flex justify-center pt-2.5 pb-1 min-[800px]:hidden shrink-0"
-          aria-hidden="true"
-        >
-          <div className="h-1.5 w-10 rounded-full bg-slate-700/80" />
-        </div>
-
-        {/* Mobile header + compact profile */}
-        <div className="min-[800px]:hidden shrink-0 border-b border-slate-800/90">
-          <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-            <div className="flex items-center gap-3 min-w-0">
+  const shellInner = (
+      <div
+        className={
+          inline
+            ? 'w-full flex-1 flex flex-col bg-[#08101e] mobile-tab-enter'
+            : 'w-full max-w-[780px] rounded-2xl bg-[#0e192d] border border-slate-700/80 shadow-2xl h-[min(84dvh,660px)] flex flex-col overflow-hidden'
+        }
+      >
+        {/* Mobile header + compact tab strip */}
+        {inline && (
+          <div className="shrink-0 bg-[#08101e]">
+            <div className="px-3.5 pt-3 pb-3 flex items-center gap-3">
               {user.photoURL ? (
                 <img
                   src={user.photoURL}
                   alt={user.displayName || 'Account avatar'}
                   referrerPolicy="no-referrer"
-                  className="h-10 w-10 rounded-full object-cover border border-slate-700 shrink-0"
+                  className="h-11 w-11 rounded-full object-cover border border-slate-700 shrink-0"
                 />
               ) : (
-                <div className="h-10 w-10 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-sm font-bold shrink-0">
+                <div className="h-11 w-11 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-base font-bold shrink-0">
                   {initial}
                 </div>
               )}
-              <div className="min-w-0">
+              <div className="min-w-0 flex-1">
                 <h2 id="account-settings-title" className="text-base font-semibold text-white truncate">
-                  Account Center
+                  {user.displayName || 'Account Center'}
                 </h2>
-                <p className="text-xs text-slate-400 truncate">
-                  {user.email || user.displayName || 'Signed in'}
+                <p className="text-xs text-slate-400 truncate mt-0.5">
+                  {user.email || 'Manage account, security & sessions'}
                 </p>
               </div>
-            </div>
-            <button
-              type="button"
-              onClick={resetAndClose}
-              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 active:scale-95 transition-all shrink-0"
-              aria-label="Close Account Center"
-            >
-              <X className="h-5 w-5" />
-            </button>
-          </div>
-
-          {/* Mobile horizontal tab bar */}
-          <div
-            className="flex items-center gap-1 px-3 pb-2 overflow-x-auto no-scrollbar"
-            role="tablist"
-            aria-label="Account Center sections"
-          >
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
+              {hasAnyProtection && (
                 <button
-                  key={item.id}
                   type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  onClick={() => switchTab(item.id)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 min-h-[40px] text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] transition-all ${
-                    isActive
-                      ? item.danger
-                        ? 'bg-red-500/15 text-red-200 border border-red-500/35'
-                        : 'bg-sky-500/15 text-sky-200 border border-sky-500/35'
-                      : item.danger
-                        ? 'text-red-300/75 hover:text-red-200 border border-transparent'
-                        : 'text-slate-400 hover:text-white border border-transparent'
-                  }`}
+                  onClick={onLockVault}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0e192d] px-3 min-h-[40px] text-xs font-medium text-slate-200 active:scale-95 transition-all shrink-0"
+                  aria-label="Lock vault"
                 >
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span>{item.mobileLabel}</span>
-                  {item.id === 'sessions' && !loadingSessions && (
-                    <span className="font-mono text-[10px] opacity-80 tabular-nums">
-                      {activeSessions.length}
-                    </span>
-                  )}
+                  <Lock className="h-3.5 w-3.5 text-cyan-400" />
+                  <span>Lock</span>
                 </button>
-              );
-            })}
-          </div>
-        </div>
+              )}
+            </div>
 
-        {/* Body shell: left rail on >= 800px, single scrolled column on < 800px */}
-        <div className="flex-1 min-h-0 flex flex-col min-[800px]:flex-row overflow-hidden">
+            {/* Horizontal segmented tab strip */}
+            <div
+              className="flex items-center gap-1.5 px-3.5 pb-3 overflow-x-auto no-scrollbar border-b border-slate-800/75"
+              role="tablist"
+              aria-label="Account Center sections"
+            >
+              {navItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => switchTab(item.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 min-h-[40px] text-xs font-semibold whitespace-nowrap shrink-0 active:scale-[0.97] transition-all border ${
+                      isActive
+                        ? item.danger
+                          ? 'bg-red-500/15 text-red-200 border-red-500/35'
+                          : 'bg-[#12223d] text-white border-sky-500/40'
+                        : item.danger
+                          ? 'bg-[#0e192d]/70 text-red-300/80 border-slate-800/80'
+                          : 'bg-[#0e192d]/70 text-slate-400 border-slate-800/80'
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{item.mobileLabel}</span>
+                    {item.id === 'sessions' && !loadingSessions && (
+                      <span className={`font-mono text-[10px] tabular-nums ${isActive ? 'text-sky-300' : 'text-slate-500'}`}>
+                        {activeSessions.length}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Body shell: left rail on >= 800px, single column on inline mobile */}
+        <div className={inline ? 'flex-1 flex flex-col' : 'flex-1 min-h-0 flex flex-row overflow-hidden'}>
           {/* Desktop left navigation rail */}
           <aside className="hidden min-[800px]:flex w-[228px] shrink-0 flex-col bg-[#0a1426] border-r border-slate-800/80 p-4">
             <div className="pb-4 mb-3 border-b border-slate-800/80">
@@ -1008,10 +1015,14 @@ export function AccountSettingsModal({
               </button>
             </div>
 
-            {/* Independently scrollable pane with stable gutter */}
+            {/* Scrollable pane (page-level on inline mobile, independent rail pane on desktop) */}
             <div
               ref={contentPaneRef}
-              className="flex-1 min-h-0 overflow-y-auto touch-scroll account-scroll-pane p-4 min-[800px]:p-6 pb-[calc(1.25rem+env(safe-area-inset-bottom))] min-[800px]:pb-6"
+              className={
+                inline
+                  ? 'flex-1 px-3.5 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))]'
+                  : 'flex-1 min-h-0 overflow-y-auto touch-scroll account-scroll-pane p-6'
+              }
             >
               {/* TAB: Account & Sign-in methods */}
               {activeTab === 'account' && (
@@ -1156,27 +1167,97 @@ export function AccountSettingsModal({
                     </div>
                   </div>
 
-                  {/* Mobile sign-out convenience */}
-                  <div className="min-[800px]:hidden pt-2 flex items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        resetAndClose();
-                        await onSignOut();
-                      }}
-                      className="inline-flex items-center gap-2 rounded-xl border border-slate-800 px-4 min-h-[44px] text-xs font-medium text-slate-300 hover:text-white hover:bg-slate-800/70 active:scale-[0.97] transition-all"
-                    >
-                      <LogOut className="h-4 w-4" />
-                      Sign out
-                    </button>
-                    <button
-                      type="button"
-                      onClick={resetAndClose}
-                      className="rounded-xl bg-slate-800 px-5 min-h-[44px] text-xs font-semibold text-white hover:bg-slate-700 active:scale-[0.97] transition-all"
-                    >
-                      Done
-                    </button>
-                  </div>
+                  {/* Mobile Vault Tools & Sign out (replaces slide-out drawer) */}
+                  {inline && (
+                    <div className="space-y-4 pt-1">
+                      <div className="space-y-2">
+                        <h3 className="text-sm font-semibold text-white">Vault tools</h3>
+                        <div className="rounded-2xl bg-[#0e192d] border border-slate-800/80 divide-y divide-slate-800/70 overflow-hidden">
+                          {onOpenQrScan && (
+                            <button
+                              type="button"
+                              onClick={onOpenQrScan}
+                              className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left active:bg-slate-800/50 transition-colors min-h-[52px]"
+                            >
+                              <span className="flex items-center gap-3 min-w-0">
+                                <span className="h-9 w-9 rounded-xl bg-cyan-500/12 text-cyan-400 flex items-center justify-center shrink-0">
+                                  <QrCode className="h-4 w-4" />
+                                </span>
+                                <span className="min-w-0">
+                                  <span className="block text-sm font-medium text-white">Scan QR code</span>
+                                  <span className="block text-xs text-slate-400">Add a 2FA account via camera or image</span>
+                                </span>
+                              </span>
+                              <ChevronRight className="h-4 w-4 text-slate-500 shrink-0" />
+                            </button>
+                          )}
+                          {onOpenBackup && (
+                            <button
+                              type="button"
+                              onClick={onOpenBackup}
+                              className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left active:bg-slate-800/50 transition-colors min-h-[52px]"
+                            >
+                              <span className="flex items-center gap-3 min-w-0">
+                                <span className="h-9 w-9 rounded-xl bg-sky-500/12 text-sky-400 flex items-center justify-center shrink-0">
+                                  <Archive className="h-4 w-4" />
+                                </span>
+                                <span className="min-w-0">
+                                  <span className="block text-sm font-medium text-white">Backup & restore</span>
+                                  <span className="block text-xs text-slate-400">Export encrypted JSON or import vault</span>
+                                </span>
+                              </span>
+                              <ChevronRight className="h-4 w-4 text-slate-500 shrink-0" />
+                            </button>
+                          )}
+                          {onTogglePrivacy && (
+                            <button
+                              type="button"
+                              onClick={onTogglePrivacy}
+                              className="w-full px-3.5 py-3 flex items-center justify-between gap-3 text-left active:bg-slate-800/50 transition-colors min-h-[52px]"
+                            >
+                              <span className="flex items-center gap-3 min-w-0">
+                                <span
+                                  className={`h-9 w-9 rounded-xl flex items-center justify-center shrink-0 ${
+                                    privacyBlur
+                                      ? 'bg-emerald-500/15 text-emerald-400'
+                                      : 'bg-slate-800 text-slate-300'
+                                  }`}
+                                >
+                                  {privacyBlur ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                                </span>
+                                <span className="min-w-0">
+                                  <span className="block text-sm font-medium text-white">
+                                    {privacyBlur ? 'Secrets hidden' : 'Hide secrets'}
+                                  </span>
+                                  <span className="block text-xs text-slate-400">
+                                    {privacyBlur ? 'Tap to show codes and passwords' : 'Blur codes and passwords by default'}
+                                  </span>
+                                </span>
+                              </span>
+                              <span
+                                className={`text-xs font-semibold shrink-0 ${
+                                  privacyBlur ? 'text-emerald-400' : 'text-slate-500'
+                                }`}
+                              >
+                                {privacyBlur ? 'On' : 'Off'}
+                              </span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await onSignOut();
+                        }}
+                        className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-800 bg-[#0e192d] px-4 min-h-[48px] text-sm font-medium text-slate-200 hover:text-white active:scale-[0.98] transition-all"
+                      >
+                        <LogOut className="h-4 w-4 text-slate-400" />
+                        Sign out
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1958,6 +2039,35 @@ export function AccountSettingsModal({
           </div>
         </div>
       </div>
+  );
+
+  if (inline) {
+    return (
+      <section aria-labelledby="account-settings-title" className="w-full flex-1 flex flex-col">
+        {shellInner}
+        <QrFullscreenOverlay
+          open={totpQrFullscreen && Boolean(pendingTotpQrUrl)}
+          dataUrl={pendingTotpQrUrl}
+          title="secfactor — Secondary 2FA"
+          subtitle={`${user.email || user.displayName || user.uid} · 6 digits · 30s`}
+          caption="Scan this QR code with your authenticator app, then close this view and enter the 6-digit code to activate."
+          onClose={() => setTotpQrFullscreen(false)}
+        />
+      </section>
+    );
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 backdrop-blur-sm p-5 backdrop-fade-enter"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="account-settings-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) resetAndClose();
+      }}
+    >
+      {shellInner}
 
       <QrFullscreenOverlay
         open={totpQrFullscreen && Boolean(pendingTotpQrUrl)}
