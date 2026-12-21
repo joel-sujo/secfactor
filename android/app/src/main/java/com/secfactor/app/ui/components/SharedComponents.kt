@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -201,6 +202,7 @@ fun QrFullscreenDialog(data: FullscreenQrData, onDismiss: () -> Unit) {
                 .fillMaxSize()
                 .background(Color(0xF5020612))
                 .clickable(onClick = onDismiss)
+                .safeDrawingPadding()
         ) {
             Row(
                 modifier = Modifier
